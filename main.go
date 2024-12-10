@@ -17,17 +17,25 @@ import (
 
 const letterGroup = 10
 
-type model struct {
-	letters []rune
-	input   string
-	score   int
-	words   map[string]struct{}
+var weight = map[rune]int{
+	'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
+	'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
+	'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
+	'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
+	'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
+	'z': 10,
 }
 
-var (
-	dictionary map[string]struct{}
-	found      map[string]struct{}
-)
+type model struct {
+	dictionary  map[string]struct{}
+	letters     []rune
+	input       string
+	latestScore int
+	score       int
+	words       map[string]struct{}
+}
+
+var dictionary map[string]struct{}
 
 func initialModel() *model {
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -119,9 +127,19 @@ func (m model) View() string {
 	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
 
 	return style.Render(fmt.Sprintf(
-		"Letters: %s\n\nPress Enter to submit, Backspace to delete a character.\n\nYou entered: %s\n\nScore: %d\n\n",
+		`Letters: %s
+
+Press Enter to submit, Backspace to delete a character.
+
+You entered: %s
+
+This score: %d
+Total score: %d
+
+`,
 		lettersWithSpaces,
 		m.input,
+		m.latestScore,
 		m.score,
 	))
 }
@@ -162,12 +180,16 @@ func (m *model) isValidWord(word string) bool {
 		return false
 	}
 	_, exists := dictionary[strings.TrimSpace(word)]
+	m.latestScore = 0
 	if exists {
 		m.words[word] = struct{}{}
-		m.score += 10
+		for _, v := range word {
+			m.latestScore += weight[v]
+		}
 	} else {
-		m.score -= 10
+		m.latestScore = -10
 	}
+	m.score += m.latestScore
 	return exists
 }
 
