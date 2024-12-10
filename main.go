@@ -7,8 +7,12 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
+
+	// "github.com/charmbracelet/huh"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 const letterGroup = 10
@@ -18,6 +22,8 @@ type model struct {
 	input   string
 	score   int
 }
+
+var dictionary map[string]struct{}
 
 func initialModel() model {
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -29,19 +35,29 @@ func initialModel() model {
 	}
 }
 
-func randomLetters(n int, r *rand.Rand) []rune {
+func randomLetters(size int, r *rand.Rand) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
 
-	numVowels := n / 3
+	numVowels := size / 3
 	// numConsonants := n - numVowels
 
-	letters := make([]rune, n)
-	for i := 0; i < numVowels; i++ {
-		letters[i] = vowels[r.Intn(len(vowels))]
+	letters := make([]rune, 0, size) // Changed from make([]rune, size)
+	used := make(map[rune]bool)
+
+	for len(letters) < numVowels {
+		letter := vowels[r.Intn(len(vowels))]
+		if !used[letter] {
+			letters = append(letters, letter)
+			used[letter] = true
+		}
 	}
-	for i := numVowels; i < n; i++ {
-		letters[i] = consonants[r.Intn(len(consonants))]
+	for len(letters) < size {
+		letter := consonants[r.Intn(len(consonants))]
+		if !used[letter] {
+			letters = append(letters, letter)
+			used[letter] = true
+		}
 	}
 
 	r.Shuffle(len(letters), func(i, j int) {
@@ -50,7 +66,6 @@ func randomLetters(n int, r *rand.Rand) []rune {
 
 	return letters
 }
-
 
 func (m model) Init() tea.Cmd {
 	return nil
@@ -61,12 +76,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "enter":
-			// Check if the word is valid and update the score
-			// For now, just clear the input
-			m.input = ""
 			if isValidWord(m.input) {
 				m.score += 10
+			} else {
+				m.score -= 10
 			}
+			m.input = ""
 		case "backspace":
 			if len(m.input) > 0 {
 				m.input = m.input[:len(m.input)-1]
@@ -74,8 +89,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+r":
 			m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
 			m.input = ""
-		case "ctrl+s"
-		   // shuffle m.letters
+		case "ctrl+s":
+			rand.Shuffle(len(m.letters), func(i, j int) {
+				m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
+			})
 		case "ctrl+c":
 			return m, tea.Quit
 		default:
@@ -88,38 +105,65 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
-	return fmt.Sprintf(
-		"Letters: %s\n\nInput: %s\n\nPress Enter to submit, Backspace to delete a character.\n\nYou entered: %s\n\nScore: %d\n",
-		string(m.letters),
-		m.input,
+	style := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FAFAFA")).
+		Background(lipgloss.Color("#7D56F4")).
+		PaddingTop(2).
+		PaddingLeft(4).
+		Width(78)
+
+	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
+
+	return style.Render(fmt.Sprintf(
+		"Letters: %s\n\nPress Enter to submit, Backspace to delete a character.\n\nYou entered: %s\n\nScore: %d\n\n",
+		lettersWithSpaces,
 		m.input,
 		m.score,
-	)
+	))
 }
 
 func main() {
+	loadDictionary()
 	p := tea.NewProgram(initialModel())
 	if _, err := p.Run(); err != nil {
 		fmt.Printf("Error: %v", err)
 	}
 }
 
-func isValidWord(word string) bool {
-	fmt.Printf("your word was %s\n", word)
-	return true
+func loadDictionary() {
+	dictionary = make(map[string]struct{})
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
-		return false
+		fmt.Printf("Error loading dictionary: %v", err)
+		os.Exit(1)
 	}
 	defer file.Close()
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		fmt.Println(strings.TrimSpace(scanner.Text()))
-		if strings.TrimSpace(scanner.Text()) == strings.TrimSpace(word) {
-			return true
+		word := strings.ToLower(strings.TrimSpace(scanner.Text()))
+		if isAlpha(word) {
+			dictionary[word] = struct{}{}
 		}
 	}
 
-	return false
+	if err := scanner.Err(); err != nil {
+		fmt.Printf("Error reading dictionary: %v", err)
+		os.Exit(1)
+	}
+}
+
+func isValidWord(word string) bool {
+	_, found := dictionary[strings.TrimSpace(word)]
+	return found
+}
+
+func isAlpha(word string) bool {
+	for _, r := range word {
+		if !unicode.IsLetter(r) {
+			return false
+		}
+	}
+	return true
 }

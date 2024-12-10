@@ -1,6 +1,6 @@
 module github.com/oalders/terminal-time
 
-go 1.22.4
+go 1.22
 
 require github.com/charmbracelet/bubbletea v1.2.4
 
