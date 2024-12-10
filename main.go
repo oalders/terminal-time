@@ -21,17 +21,22 @@ type model struct {
 	letters []rune
 	input   string
 	score   int
+	words   map[string]struct{}
 }
 
-var dictionary map[string]struct{}
+var (
+	dictionary map[string]struct{}
+	found      map[string]struct{}
+)
 
-func initialModel() model {
+func initialModel() *model {
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 	letters := randomLetters(letterGroup, r)
-	return model{
+	return &model{
 		letters: letters,
 		input:   "",
 		score:   0,
+		words:   make(map[string]struct{}),
 	}
 }
 
@@ -71,17 +76,15 @@ func (m model) Init() tea.Cmd {
 	return nil
 }
 
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "enter":
-			if isValidWord(m.input) {
-				m.score += 10
-			} else {
-				m.score -= 10
+			if len(m.input) > 2 {
+				m.isValidWord(m.input)
+				m.input = ""
 			}
-			m.input = ""
 		case "backspace":
 			if len(m.input) > 0 {
 				m.input = m.input[:len(m.input)-1]
@@ -154,9 +157,18 @@ func loadDictionary() {
 	}
 }
 
-func isValidWord(word string) bool {
-	_, found := dictionary[strings.TrimSpace(word)]
-	return found
+func (m *model) isValidWord(word string) bool {
+	if _, alreadyScored := m.words[word]; alreadyScored {
+		return false
+	}
+	_, exists := dictionary[strings.TrimSpace(word)]
+	if exists {
+		m.words[word] = struct{}{}
+		m.score += 10
+	} else {
+		m.score -= 10
+	}
+	return exists
 }
 
 func isAlpha(word string) bool {
