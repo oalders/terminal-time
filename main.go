@@ -16,15 +16,6 @@ import (
 
 const letterGroup = 10
 
-var weight = map[rune]int{
-	'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
-	'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
-	'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
-	'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
-	'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
-	'z': 10,
-}
-
 type model struct {
 	dictionary  *map[string]struct{}
 	letters     []rune
@@ -32,6 +23,7 @@ type model struct {
 	latestWord  string
 	latestScore int
 	score       int
+	weight      map[rune]int
 	words       map[string]struct{}
 }
 
@@ -45,15 +37,23 @@ func initialModel() *model {
 		os.Exit(1)
 	}
 
-	m := &model{
-		dictionary: dictionary,
-		letters: letters,
-		input:   "",
-		score:   0,
-		words:   make(map[string]struct{}),
+	return &model{
+		dictionary:  dictionary,
+		latestScore: 0,
+		latestWord:  "",
+		letters:     letters,
+		input:       "",
+		score:       0,
+		weight: map[rune]int{
+			'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
+			'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
+			'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
+			'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
+			'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
+			'z': 10,
+		},
+		words: make(map[string]struct{}),
 	}
-
-	return m
 }
 
 func randomLetters(size int, r *rand.Rand) []rune {
@@ -179,7 +179,7 @@ func main() {
 	}
 }
 
-func loadDictionary() ( *map[string]struct{}, error ) {
+func loadDictionary() (*map[string]struct{}, error) {
 	dictionary := make(map[string]struct{})
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
@@ -212,7 +212,7 @@ func (m *model) isValidWord(word string) bool {
 	m.words[word] = struct{}{}
 	if exists {
 		for _, v := range word {
-			m.latestScore += weight[v]
+			m.latestScore += m.weight[v]
 		}
 	} else {
 		m.latestScore = -10
