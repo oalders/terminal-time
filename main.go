@@ -2,14 +2,13 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
 	"strings"
 	"time"
 	"unicode"
-
-	// "github.com/charmbracelet/huh"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -30,6 +29,7 @@ type model struct {
 	dictionary  map[string]struct{}
 	letters     []rune
 	input       string
+	latestWord  string
 	latestScore int
 	score       int
 	words       map[string]struct{}
@@ -112,51 +112,75 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+
 	return m, nil
 }
 
 func (m model) View() string {
+	width := 78
+
 	style := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4")).
 		PaddingTop(2).
 		PaddingLeft(4).
-		Width(78)
+		Width(width)
 
 	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
 
-	return style.Render(fmt.Sprintf(
+	scoreboard := style.Render(fmt.Sprintf(
 		`Letters: %s
 
 Press Enter to submit, Backspace to delete a character.
 
 You entered: %s
 
-This score: %d
+Previous word: %s (%d)
 Total score: %d
 
 `,
 		lettersWithSpaces,
 		m.input,
+		m.latestWord,
 		m.latestScore,
 		m.score,
 	))
+
+	scoreboard = style.Render(scoreboard)
+
+	bottomStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(lipgloss.Color("#000000")).
+		PaddingTop(2).
+		PaddingLeft(4).
+		PaddingBottom(6).
+		Width(width)
+
+	// block := lipgloss.PlaceHorizontal(width, lipgloss.Center, style.Render(m.input))
+	return lipgloss.JoinVertical(lipgloss.Bottom, scoreboard, bottomStyle.Render(m.input))
 }
 
 func main() {
-	loadDictionary()
+	err := loadDictionary()
+	if err != nil {
+		fmt.Printf("Error: %v", err) //nolint:forbidigo
+		os.Exit(1)
+	}
+
 	p := tea.NewProgram(initialModel())
 	if _, err := p.Run(); err != nil {
-		fmt.Printf("Error: %v", err)
+		fmt.Printf("Error: %v", err) //nolint:forbidigo
+		os.Exit(1)
 	}
 }
 
-func loadDictionary() {
+func loadDictionary() error {
 	dictionary = make(map[string]struct{})
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
-		fmt.Printf("Error loading dictionary: %v", err)
+		fmt.Printf("Error loading dictionary: %v", err) //nolint:forbidigo
 		os.Exit(1)
 	}
 	defer file.Close()
@@ -170,9 +194,9 @@ func loadDictionary() {
 	}
 
 	if err := scanner.Err(); err != nil {
-		fmt.Printf("Error reading dictionary: %v", err)
-		os.Exit(1)
+		return errors.Join(err, fmt.Errorf("scanning dict file"))
 	}
+	return nil
 }
 
 func (m *model) isValidWord(word string) bool {
@@ -181,8 +205,9 @@ func (m *model) isValidWord(word string) bool {
 	}
 	_, exists := dictionary[strings.TrimSpace(word)]
 	m.latestScore = 0
+	// we don't ever want to score a guess twice (right or wrong)
+	m.words[word] = struct{}{}
 	if exists {
-		m.words[word] = struct{}{}
 		for _, v := range word {
 			m.latestScore += weight[v]
 		}
@@ -190,6 +215,7 @@ func (m *model) isValidWord(word string) bool {
 		m.latestScore = -10
 	}
 	m.score += m.latestScore
+	m.latestWord = word
 	return exists
 }
 
