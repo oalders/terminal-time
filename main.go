@@ -26,7 +26,7 @@ var weight = map[rune]int{
 }
 
 type model struct {
-	dictionary  map[string]struct{}
+	dictionary  *map[string]struct{}
 	letters     []rune
 	input       string
 	latestWord  string
@@ -35,17 +35,25 @@ type model struct {
 	words       map[string]struct{}
 }
 
-var dictionary map[string]struct{}
-
 func initialModel() *model {
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 	letters := randomLetters(letterGroup, r)
-	return &model{
+
+	dictionary, err := loadDictionary()
+	if err != nil {
+		fmt.Printf("Error: %v", err) //nolint:forbidigo
+		os.Exit(1)
+	}
+
+	m := &model{
+		dictionary: dictionary,
 		letters: letters,
 		input:   "",
 		score:   0,
 		words:   make(map[string]struct{}),
 	}
+
+	return m
 }
 
 func randomLetters(size int, r *rand.Rand) []rune {
@@ -132,16 +140,17 @@ func (m model) View() string {
 	scoreboard := style.Render(fmt.Sprintf(
 		`Letters: %s
 
-Press Enter to submit, Backspace to delete a character.
-
-You entered: %s
 
 Previous word: %s (%d)
 Total score: %d
 
+Press:
+* enter to submit
+* backspace to delete a character
+* ctrl-s to shuffle the letters
+* ctrl-r to get new letters
 `,
 		lettersWithSpaces,
-		m.input,
 		m.latestWord,
 		m.latestScore,
 		m.score,
@@ -163,12 +172,6 @@ Total score: %d
 }
 
 func main() {
-	err := loadDictionary()
-	if err != nil {
-		fmt.Printf("Error: %v", err) //nolint:forbidigo
-		os.Exit(1)
-	}
-
 	p := tea.NewProgram(initialModel())
 	if _, err := p.Run(); err != nil {
 		fmt.Printf("Error: %v", err) //nolint:forbidigo
@@ -176,8 +179,8 @@ func main() {
 	}
 }
 
-func loadDictionary() error {
-	dictionary = make(map[string]struct{})
+func loadDictionary() ( *map[string]struct{}, error ) {
+	dictionary := make(map[string]struct{})
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
 		fmt.Printf("Error loading dictionary: %v", err) //nolint:forbidigo
@@ -194,16 +197,16 @@ func loadDictionary() error {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return errors.Join(err, fmt.Errorf("scanning dict file"))
+		return nil, errors.Join(err, fmt.Errorf("scanning dict file"))
 	}
-	return nil
+	return &dictionary, nil
 }
 
 func (m *model) isValidWord(word string) bool {
 	if _, alreadyScored := m.words[word]; alreadyScored {
 		return false
 	}
-	_, exists := dictionary[strings.TrimSpace(word)]
+	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
 	m.latestScore = 0
 	// we don't ever want to score a guess twice (right or wrong)
 	m.words[word] = struct{}{}
