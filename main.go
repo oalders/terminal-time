@@ -127,8 +127,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() string {
 	width := 78
-	scoreboardHeight := 25
-	leftPadding := 2
+	scoreboardHeight := 5
+	leftPadding := 1
 	// inputHeight := 10
 	// historyHeight := scoreboardHeight + inputHeight
 
@@ -138,9 +138,9 @@ func (m model) View() string {
 		Bold(true).
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4")).
-		PaddingTop(2).
+		PaddingTop(0).
 		PaddingLeft(leftPadding).
-		PaddingBottom(2).
+		PaddingBottom(0).
 		Width(width).
 		Height(scoreboardHeight)
 
@@ -148,26 +148,26 @@ func (m model) View() string {
 		Bold(true).
 		Foreground(lipgloss.Color("#FFFFFF")).
 		Background(lipgloss.Color("#000000")).
-		PaddingTop(2).
+		PaddingTop(0).
 		PaddingLeft(leftPadding).
-		PaddingBottom(2).
-		Width(width*2 + leftPadding*2).
+		PaddingBottom(0).
+		Width(width*2).
 		Height(1)
 
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
-		`Letters: %s
-
-
-Previous word: %s (%d)
-Total score: %d
-
+		`
 Press:
 * enter to submit
 * backspace to delete a character
 * ctrl-s to shuffle the letters
 * ctrl-r to get new letters
+
+Letters: %s
+
+Previous word: %s (%d)
+Total score: %d
 `,
-		lettersWithSpaces,
+		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(lettersWithSpaces),
 		m.latestWord,
 		m.latestScore,
 		m.score,
@@ -176,16 +176,21 @@ Press:
 	scoreboard = scoreboardStyle.Render(scoreboard)
 
 	history := strings.Join(sortedKeys(m.words), "\n")
+	height := lipgloss.Height(scoreboard)
 
 	top := lipgloss.JoinHorizontal(
 		lipgloss.Top,
 		scoreboard,
-		scoreboardStyle.Height(scoreboardHeight+5).Background(lipgloss.Color("#9B79F4")).Render(history),
+		scoreboardStyle.Height(height).Background(lipgloss.Color("#9B79F4")).Render(history),
 	)
 
-	// history is a string that is the keys of m.words, alpha sorted
-	top = lipgloss.JoinVertical(lipgloss.Center, top, inputStyle.Render(m.input))
-	return top
+	layout := lipgloss.JoinVertical(
+		lipgloss.Center,
+		top,
+		inputStyle.Width(lipgloss.Width(top)).Render(m.input),
+	)
+
+	return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
 }
 
 func main() {
