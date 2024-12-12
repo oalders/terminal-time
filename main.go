@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -126,18 +127,34 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() string {
 	width := 78
+	scoreboardHeight := 25
+	leftPadding := 2
+	// inputHeight := 10
+	// historyHeight := scoreboardHeight + inputHeight
 
-	style := lipgloss.NewStyle().
+	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
+
+	scoreboardStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4")).
 		PaddingTop(2).
-		PaddingLeft(4).
-		Width(width)
+		PaddingLeft(leftPadding).
+		PaddingBottom(2).
+		Width(width).
+		Height(scoreboardHeight)
 
-	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
+	inputStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(lipgloss.Color("#000000")).
+		PaddingTop(2).
+		PaddingLeft(leftPadding).
+		PaddingBottom(2).
+		Width(width*2 + leftPadding*2).
+		Height(1)
 
-	scoreboard := style.Render(fmt.Sprintf(
+	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
 		`Letters: %s
 
 
@@ -156,19 +173,19 @@ Press:
 		m.score,
 	))
 
-	scoreboard = style.Render(scoreboard)
+	scoreboard = scoreboardStyle.Render(scoreboard)
 
-	bottomStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FFFFFF")).
-		Background(lipgloss.Color("#000000")).
-		PaddingTop(2).
-		PaddingLeft(4).
-		PaddingBottom(6).
-		Width(width)
+	history := strings.Join(sortedKeys(m.words), "\n")
 
-	// block := lipgloss.PlaceHorizontal(width, lipgloss.Center, style.Render(m.input))
-	return lipgloss.JoinVertical(lipgloss.Bottom, scoreboard, bottomStyle.Render(m.input))
+	top := lipgloss.JoinHorizontal(
+		lipgloss.Top,
+		scoreboard,
+		scoreboardStyle.Height(scoreboardHeight+5).Background(lipgloss.Color("#9B79F4")).Render(history),
+	)
+
+	// history is a string that is the keys of m.words, alpha sorted
+	top = lipgloss.JoinVertical(lipgloss.Center, top, inputStyle.Render(m.input))
+	return top
 }
 
 func main() {
@@ -229,4 +246,13 @@ func isAlpha(word string) bool {
 		}
 	}
 	return true
+}
+
+func sortedKeys(m map[string]struct{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
