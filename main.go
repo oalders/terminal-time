@@ -23,6 +23,7 @@ type model struct {
 	input       string
 	latestWord  string
 	latestScore int
+	reaction    string
 	score       int
 	weight      map[rune]int
 	words       map[string]struct{}
@@ -44,6 +45,7 @@ func initialModel() *model {
 		latestWord:  "",
 		letters:     letters,
 		input:       "",
+		reaction:    "",
 		score:       0,
 		weight: map[rune]int{
 			'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
@@ -151,7 +153,7 @@ func (m model) View() string {
 		PaddingTop(0).
 		PaddingLeft(leftPadding).
 		PaddingBottom(0).
-		Width(width*2).
+		Width(width * 2).
 		Height(1)
 
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
@@ -164,14 +166,16 @@ Press:
 
 Letters: %s
 
-Previous word: %s (%d)
+Previous word: %s (%d) %s
 Total score: %d
 `,
 		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(lettersWithSpaces),
 		m.latestWord,
 		m.latestScore,
+		m.reaction,
 		m.score,
 	))
+	m.reaction = ""
 
 	scoreboard = scoreboardStyle.Render(scoreboard)
 
@@ -236,8 +240,10 @@ func (m *model) isValidWord(word string) bool {
 		for _, v := range word {
 			m.latestScore += m.weight[v]
 		}
+		m.reaction = ""
 	} else {
 		m.latestScore = -10
+		m.reaction = "💩"
 	}
 	m.score += m.latestScore
 	m.latestWord = word
