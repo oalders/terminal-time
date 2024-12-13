@@ -192,7 +192,7 @@ Total score: %d
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
 		top,
-		inputStyle.Width(lipgloss.Width(top)).Render(fmt.Sprintf(
+		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(top)).Render(fmt.Sprintf(
 			"%s",
 			m.input,
 		)),
