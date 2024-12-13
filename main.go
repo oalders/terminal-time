@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"sort"
@@ -129,10 +130,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() string {
 	width := 78
-	scoreboardHeight := 5
+	scoreboardHeight := 30
 	leftPadding := 1
-	// inputHeight := 10
-	// historyHeight := scoreboardHeight + inputHeight
 
 	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
 
@@ -146,6 +145,8 @@ func (m model) View() string {
 		Width(width).
 		Height(scoreboardHeight)
 
+	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
+
 	inputStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FFFFFF")).
@@ -156,14 +157,13 @@ func (m model) View() string {
 		Width(width * 2).
 		Height(1)
 
+		// Press:
+		// * enter to submit
+		// * backspace to delete a character
+		// * ctrl-s to shuffle the letters
+		// * ctrl-r to get new letters
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
 		`
-Press:
-* enter to submit
-* backspace to delete a character
-* ctrl-s to shuffle the letters
-* ctrl-r to get new letters
-
 Letters: %s
 
 Previous word: %s (%d) %s
@@ -177,21 +177,25 @@ Total score: %d
 	))
 	m.reaction = ""
 
-	scoreboard = scoreboardStyle.Render(scoreboard)
-
-	history := strings.Join(sortedKeys(m.words), "\n")
-	height := lipgloss.Height(scoreboard)
+	history := historyStyle.Render("\n" + strings.Join(sortedKeys(m.words), "\n"))
+	height := int(math.Max(
+		float64(lipgloss.Height(scoreboard)),
+		float64(lipgloss.Height(history)),
+	))
 
 	top := lipgloss.JoinHorizontal(
 		lipgloss.Top,
-		scoreboard,
-		scoreboardStyle.Height(height).Background(lipgloss.Color("#9B79F4")).Render(history),
+		scoreboardStyle.PaddingLeft(0).Height(height).Render(scoreboard),
+		historyStyle.PaddingLeft(0).Height(height).Render(history),
 	)
 
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
 		top,
-		inputStyle.Width(lipgloss.Width(top)).Render(m.input),
+		inputStyle.Width(lipgloss.Width(top)).Render(fmt.Sprintf(
+			"%s",
+			m.input,
+		)),
 	)
 
 	return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
