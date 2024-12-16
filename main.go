@@ -175,7 +175,6 @@ Total score: %d
 		m.reaction,
 		m.score,
 	))
-	m.reaction = ""
 
 	history := historyStyle.Render("\n" + strings.Join(sortedKeys(m.words), "\n"))
 	height := int(math.Max(
