@@ -16,7 +16,19 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-const letterGroup = 10
+const (
+	letterGroup = 10
+	help        = `
+		// Press:
+		//
+		// * enter to submit
+		// * backspace to delete a character
+		// * ctrl-s to shuffle the letters
+		// * ctrl-r to get new letters
+		//
+		// * any key to exit this screen
+	`
+)
 
 type model struct {
 	dictionary  *map[string]struct{}
@@ -24,6 +36,7 @@ type model struct {
 	input       string
 	latestWord  string
 	latestScore int
+	page        string
 	reaction    string
 	score       int
 	weight      map[rune]int
@@ -97,6 +110,7 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.page = "main"
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -116,6 +130,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			rand.Shuffle(len(m.letters), func(i, j int) {
 				m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
 			})
+		case "ctrl+h":
+			m.page = "help"
 		case "ctrl+c":
 			return m, tea.Quit
 		default:
@@ -157,17 +173,16 @@ func (m model) View() string {
 		Width(width * 2).
 		Height(1)
 
-		// Press:
-		// * enter to submit
-		// * backspace to delete a character
-		// * ctrl-s to shuffle the letters
-		// * ctrl-r to get new letters
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
 		`
 Letters: %s
 
 Previous word: %s (%d) %s
 Total score: %d
+
+// Press:
+//
+// * ctrl+h for help
 `,
 		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(lettersWithSpaces),
 		m.latestWord,
@@ -197,7 +212,12 @@ Total score: %d
 		)),
 	)
 
-	return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
+	game := lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
+
+	if m.page == "help" {
+		return scoreboardStyle.Render(help)
+	}
+	return game
 }
 
 func main() {
