@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -24,7 +25,7 @@ Press:
 * enter to submit
 * backspace to delete a character
 * ctrl-s to shuffle the letters
-* ctrl-r to get new letters
+* ctrl-r restart / new game
 
 * any key to exit this screen
 	`
@@ -41,26 +42,29 @@ type model struct {
 	score       int
 	weight      map[rune]int
 	words       map[string]struct{}
+	confirm     *huh.Confirm
+}
+
+func (m *model) Reset() {
+	m.input = ""
+	m.latestWord = ""
+	m.latestScore = 0
+	m.page = "main"
+	m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
+	m.reaction = ""
+	m.score = 0
+	m.words = make(map[string]struct{})
 }
 
 func initialModel() *model {
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	letters := randomLetters(letterGroup, r)
-
 	dictionary, err := loadDictionary()
 	if err != nil {
 		fmt.Printf("Error: %v", err) //nolint:forbidigo
 		os.Exit(1)
 	}
 
-	return &model{
-		dictionary:  dictionary,
-		latestScore: 0,
-		latestWord:  "",
-		letters:     letters,
-		input:       "",
-		reaction:    "",
-		score:       0,
+	m := model{
+		dictionary: dictionary,
 		weight: map[rune]int{
 			'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
 			'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
@@ -69,8 +73,9 @@ func initialModel() *model {
 			'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
 			'z': 10,
 		},
-		words: make(map[string]struct{}),
 	}
+	m.Reset()
+	return &m
 }
 
 func randomLetters(size int, r *rand.Rand) []rune {
@@ -110,7 +115,6 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m.page = "main"
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -124,8 +128,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.input = m.input[:len(m.input)-1]
 			}
 		case "ctrl+r":
-			m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
-			m.input = ""
+			m.page = "confirmation"
+			m.confirm = huh.NewConfirm().
+				Title("Are you sure you want to restart your game? (y/n)").
+				Affirmative("Yes").
+				Negative("No").
+				Value(new(bool))
 		case "ctrl+s":
 			rand.Shuffle(len(m.letters), func(i, j int) {
 				m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
@@ -134,6 +142,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.page = "help"
 		case "ctrl+c":
 			return m, tea.Quit
+		case "y", "Y":
+			if m.page == "confirmation" {
+				m.Reset()
+			}
+		case "n", "N":
+			if m.page == "confirmation" {
+				// *m.confirm.Value() = false
+				m.page = "main"
+				m.confirm = nil
+			}
+		case "left", "right":
+			if m.page == "confirmation" {
+				m.confirm.Update(msg)
+			}
 		default:
 			if len(msg.String()) == 1 && strings.ContainsRune(string(m.letters), rune(msg.String()[0])) {
 				m.input += msg.String()
@@ -215,6 +237,8 @@ Press:
 
 	if m.page == "help" {
 		return scoreboardStyle.Render(help)
+	} else if m.page == "confirmation" {
+		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
 	}
 	return game
 }
