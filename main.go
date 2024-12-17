@@ -206,7 +206,7 @@ Press:
 
 * ctrl+h for help
 `,
-		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(lettersWithSpaces),
+		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(" " + lettersWithSpaces + " "),
 		m.latestWord,
 		m.latestScore,
 		m.reaction,
