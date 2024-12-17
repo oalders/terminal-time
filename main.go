@@ -205,11 +205,10 @@ Press:
 
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
-		top,
-		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(top)).Render(fmt.Sprintf(
-			"%s",
+		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(top)).Render(
 			m.input,
-		)),
+		),
+		top,
 	)
 
 	game := lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
