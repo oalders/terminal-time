@@ -19,14 +19,14 @@ import (
 const (
 	letterGroup = 10
 	help        = `
-		// Press:
-		//
-		// * enter to submit
-		// * backspace to delete a character
-		// * ctrl-s to shuffle the letters
-		// * ctrl-r to get new letters
-		//
-		// * any key to exit this screen
+Press:
+
+* enter to submit
+* backspace to delete a character
+* ctrl-s to shuffle the letters
+* ctrl-r to get new letters
+
+* any key to exit this screen
 	`
 )
 
@@ -180,9 +180,9 @@ Letters: %s
 Previous word: %s (%d) %s
 Total score: %d
 
-// Press:
-//
-// * ctrl+h for help
+Press:
+
+* ctrl+h for help
 `,
 		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(lettersWithSpaces),
 		m.latestWord,
