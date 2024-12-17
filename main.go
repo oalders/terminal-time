@@ -252,6 +252,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 
 func (m *model) isValidWord(word string) bool {
 	if _, alreadyScored := m.words[word]; alreadyScored {
+		m.reaction = "♻️"
 		return false
 	}
 	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
