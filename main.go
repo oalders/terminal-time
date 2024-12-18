@@ -20,14 +20,19 @@ import (
 const (
 	letterGroup = 10
 	help        = `
+
+You will be assigned a random collection of letters.
+
+Use these letters to make English words.
+
+Words must be at least 3 characters long.
+
 Press:
 
-* enter to submit
 * backspace to delete a character
+* enter to submit
 * ctrl-s to shuffle the letters
-* ctrl-r restart / new game
-
-* any key to exit this screen
+* ctrl-n start a new game
 	`
 )
 
@@ -75,6 +80,7 @@ func initialModel() *model {
 		},
 	}
 	m.Reset()
+	m.page = "splash"
 	return &m
 }
 
@@ -115,6 +121,12 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+	}
 	switch m.page {
 	case "confirmation":
 		switch msg := msg.(type) {
@@ -133,6 +145,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if _, ok := msg.(tea.KeyMsg); ok {
 			m.page = "main"
 		}
+	case "splash":
+		if _, ok := msg.(tea.KeyMsg); ok {
+			m.page = "main"
+		}
 	default:
 		switch msg := msg.(type) {
 		case tea.KeyMsg:
@@ -146,10 +162,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if len(m.input) > 0 {
 					m.input = m.input[:len(m.input)-1]
 				}
-			case "ctrl+r":
+			case "ctrl+n":
 				m.page = "confirmation"
 				m.confirm = huh.NewConfirm().
-					Title("Are you sure you want to restart your game? (y/n)").
+					Title("Are you sure you want to start a new game? Your progress will be lost. (y/n)").
 					Affirmative("Yes").
 					Negative("No").
 					Value(new(bool))
@@ -188,6 +204,24 @@ func (m model) View() string {
 		PaddingBottom(0).
 		Width(width).
 		Height(scoreboardHeight)
+
+	if m.page == "help" {
+		postfix := `
+Press any letter key to exit this screen
+`
+		return scoreboardStyle.Render(help + postfix)
+	} else if m.page == "confirmation" {
+		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
+	} else if m.page == "splash" {
+		splash := `
+▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
+  █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
+  █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
+  █  ▐▙▄▄▖▐▌ ▐▌▐▌  ▐▌▗▄█▄▖▐▌  ▐▌▐▌ ▐▌▐▙▄▄▖      █  ▗▄█▄▖▐▌  ▐▌▐▙▄▄▖
+		`
+		postfix := `Press any letter key to begin your game`
+		return scoreboardStyle.Render(splash + help + "\n" + postfix)
+	}
 
 	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
 
@@ -265,11 +299,6 @@ Press:
 
 	game := lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
 
-	if m.page == "help" {
-		return scoreboardStyle.Render(help)
-	} else if m.page == "confirmation" {
-		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
-	}
 	return game
 }
 
