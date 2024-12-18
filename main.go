@@ -106,6 +106,9 @@ func randomLetters(size int, r *rand.Rand) []rune {
 	}
 	for len(letters) < size {
 		letter := consonants[r.Intn(len(consonants))]
+		if letter == 'q' && !used['u'] {
+			continue
+		}
 		if !used[letter] {
 			letters = append(letters, letter)
 			used[letter] = true
