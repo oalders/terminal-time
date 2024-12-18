@@ -205,20 +205,21 @@ func (m model) View() string {
 		Width(width).
 		Height(scoreboardHeight)
 
-	if m.page == "help" {
+	switch m.page {
+	case "help":
 		postfix := `
 Press any letter key to exit this screen
 `
 		return scoreboardStyle.Render(help + postfix)
-	} else if m.page == "confirmation" {
+	case "confirmation":
 		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
-	} else if m.page == "splash" {
+	case "splash":
 		splash := `
 ▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
   █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
   █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
   █  ▐▙▄▄▖▐▌ ▐▌▐▌  ▐▌▗▄█▄▖▐▌  ▐▌▐▌ ▐▌▐▙▄▄▖      █  ▗▄█▄▖▐▌  ▐▌▐▙▄▄▖
-		`
+`
 		postfix := `Press any letter key to begin your game`
 		return scoreboardStyle.Render(splash + help + "\n" + postfix)
 	}
