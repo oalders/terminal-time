@@ -115,50 +115,56 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.String() {
-		case "enter":
-			if len(m.input) > 2 {
-				m.isValidWord(m.input)
-				m.input = ""
-			}
-		case "backspace":
-			if len(m.input) > 0 {
-				m.input = m.input[:len(m.input)-1]
-			}
-		case "ctrl+r":
-			m.page = "confirmation"
-			m.confirm = huh.NewConfirm().
-				Title("Are you sure you want to restart your game? (y/n)").
-				Affirmative("Yes").
-				Negative("No").
-				Value(new(bool))
-		case "ctrl+s":
-			rand.Shuffle(len(m.letters), func(i, j int) {
-				m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
-			})
-		case "ctrl+h":
-			m.page = "help"
-		case "ctrl+c":
-			return m, tea.Quit
-		case "y", "Y":
-			if m.page == "confirmation" {
+	switch m.page {
+	case "confirmation":
+		switch msg := msg.(type) {
+		case tea.KeyMsg:
+			switch msg.String() {
+			case "y", "Y":
 				m.Reset()
-			}
-		case "n", "N":
-			if m.page == "confirmation" {
-				// *m.confirm.Value() = false
+			case "n", "N":
 				m.page = "main"
 				m.confirm = nil
-			}
-		case "left", "right":
-			if m.page == "confirmation" {
+			case "left", "right":
 				m.confirm.Update(msg)
 			}
-		default:
-			if len(msg.String()) == 1 && strings.ContainsRune(string(m.letters), rune(msg.String()[0])) {
-				m.input += msg.String()
+		}
+	case "help":
+		if _, ok := msg.(tea.KeyMsg); ok {
+			m.page = "main"
+		}
+	default:
+		switch msg := msg.(type) {
+		case tea.KeyMsg:
+			switch msg.String() {
+			case "enter":
+				if len(m.input) > 2 {
+					m.isValidWord(m.input)
+					m.input = ""
+				}
+			case "backspace":
+				if len(m.input) > 0 {
+					m.input = m.input[:len(m.input)-1]
+				}
+			case "ctrl+r":
+				m.page = "confirmation"
+				m.confirm = huh.NewConfirm().
+					Title("Are you sure you want to restart your game? (y/n)").
+					Affirmative("Yes").
+					Negative("No").
+					Value(new(bool))
+			case "ctrl+s":
+				rand.Shuffle(len(m.letters), func(i, j int) {
+					m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
+				})
+			case "ctrl+h":
+				m.page = "help"
+			case "ctrl+c":
+				return m, tea.Quit
+			default:
+				if len(msg.String()) == 1 && strings.ContainsRune(string(m.letters), rune(msg.String()[0])) {
+					m.input += msg.String()
+				}
 			}
 		}
 	}
@@ -171,7 +177,7 @@ func (m model) View() string {
 	scoreboardHeight := 30
 	leftPadding := 1
 
-	lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
+	// lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
 
 	scoreboardStyle := lipgloss.NewStyle().
 		Bold(true).
@@ -195,9 +201,18 @@ func (m model) View() string {
 		Width(width * 2).
 		Height(1)
 
+	spacedLetters := fmt.Sprintf(
+		`
+%s  %s  %s
+%s     %s
+%s     %s
+%s  %s  %s
+	`, convertRunesToStrings(m.letters)...,
+	)
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
 		`
-Letters: %s
+Letters:
+%s
 
 Previous word: %s (%d) %s
 Total score: %d
@@ -206,7 +221,12 @@ Press:
 
 * ctrl+h for help
 `,
-		lipgloss.NewStyle().Background(lipgloss.Color("#9B79F4")).Render(" " + lettersWithSpaces + " "),
+		lipgloss.
+			NewStyle().
+			Background(lipgloss.Color("#9B79F4")).
+			Foreground(lipgloss.Color("#FFFFFF")).
+			Padding(2).
+			Render(spacedLetters),
 		m.latestWord,
 		m.latestScore,
 		m.reaction,
@@ -313,4 +333,12 @@ func sortedKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func convertRunesToStrings(runes []rune) []interface{} {
+	strs := make([]interface{}, len(runes))
+	for i, r := range runes {
+		strs[i] = string(r)
+	}
+	return strs
 }
