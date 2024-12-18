@@ -209,12 +209,21 @@ func (m model) View() string {
 %s  %s  %s
 	`, convertRunesToStrings(m.letters)...,
 	)
+	previousWord := ""
+	if m.latestWord != "" {
+		previousWord = fmt.Sprintf(
+			"Previous word: %s (%d) %s",
+			m.latestWord,
+			m.latestScore,
+			m.reaction,
+		)
+	}
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
 		`
 Letters:
 %s
 
-Previous word: %s (%d) %s
+%s
 Total score: %d
 
 Press:
@@ -227,9 +236,7 @@ Press:
 			Foreground(lipgloss.Color("#FFFFFF")).
 			Padding(2).
 			Render(spacedLetters),
-		m.latestWord,
-		m.latestScore,
-		m.reaction,
+		previousWord,
 		m.score,
 	))
 
