@@ -236,6 +236,10 @@ Press any letter key to exit this screen
 		Width(width * 2).
 		Height(1)
 
+	reactionStyle := lipgloss.NewStyle()
+		// Foreground(lipgloss.Color("#000000")).
+		// Background(lipgloss.Color("#FFFFFF"))
+
 	spacedLetters := fmt.Sprintf(
 		`
 %s  %s  %s
@@ -250,7 +254,7 @@ Press any letter key to exit this screen
 			"Previous word: %s (%d) %s",
 			m.latestWord,
 			m.latestScore,
-			m.reaction,
+			reactionStyle.Render(m.reaction),
 		)
 	}
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
@@ -284,18 +288,20 @@ Press:
 		float64(lipgloss.Height(history)),
 	))
 
-	top := lipgloss.JoinHorizontal(
+	// Join the two left and right panes together
+	main := lipgloss.JoinHorizontal(
 		lipgloss.Top,
 		scoreboardStyle.PaddingLeft(0).Height(height).Render(scoreboard),
 		historyStyle.PaddingLeft(0).Height(height).Render(history),
 	)
 
+	// Add an input bar to the top
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
-		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(top)).Render(
+		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(
 			m.input,
 		),
-		top,
+		main,
 	)
 
 	game := lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
@@ -336,7 +342,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 
 func (m *model) isValidWord(word string) bool {
 	if _, alreadyScored := m.words[word]; alreadyScored {
-		m.reaction = "♻️"
+		m.reaction = "(╯°□°）╯︵ ┻━┻"
 		return false
 	}
 	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
@@ -347,9 +353,9 @@ func (m *model) isValidWord(word string) bool {
 		for _, v := range word {
 			m.latestScore += m.weight[v]
 		}
-		m.reaction = ""
+		m.reaction = "\\o/"
 	} else {
-		m.reaction = "💩"
+		m.reaction = "(✖╭╮✖)"
 	}
 	m.score += m.latestScore
 	m.latestWord = word
