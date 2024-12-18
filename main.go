@@ -308,15 +308,14 @@ func (m *model) isValidWord(word string) bool {
 	}
 	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
 	m.latestScore = 0
-	// we don't ever want to score a guess twice (right or wrong)
-	m.words[word] = struct{}{}
+	// we don't ever want to score a correct guess twice
 	if exists {
+		m.words[word] = struct{}{}
 		for _, v := range word {
 			m.latestScore += m.weight[v]
 		}
 		m.reaction = ""
 	} else {
-		m.latestScore = -10
 		m.reaction = "💩"
 	}
 	m.score += m.latestScore
