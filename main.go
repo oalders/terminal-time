@@ -226,6 +226,8 @@ Letters:
 %s
 Total score: %d
 
+Maximum # of matches: %d
+
 Press:
 
 * ctrl+h for help
@@ -238,6 +240,7 @@ Press:
 			Render(spacedLetters),
 		previousWord,
 		m.score,
+		m.countDictionaryMatches(),
 	))
 
 	history := historyStyle.Render("\n" + strings.Join(sortedKeys(m.words), "\n"))
@@ -347,4 +350,32 @@ func convertRunesToStrings(runes []rune) []interface{} {
 		strs[i] = string(r)
 	}
 	return strs
+}
+
+func (m *model) countDictionaryMatches() int {
+	matches := 0
+	lettersMap := make(map[rune]any)
+	for _, letter := range m.letters {
+		lettersMap[letter] = struct{}{}
+	}
+
+	for word := range *m.dictionary {
+		if canFormWord(word, lettersMap) {
+			matches++
+		}
+	}
+
+	return matches
+}
+
+func canFormWord(word string, lettersMap map[rune]any) bool {
+	if len(word) < 3 {
+		return false
+	}
+	for _, letter := range word {
+		if _, ok := lettersMap[letter]; !ok {
+			return false
+		}
+	}
+	return true
 }
