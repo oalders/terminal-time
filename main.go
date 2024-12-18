@@ -37,17 +37,19 @@ Press:
 )
 
 type model struct {
-	dictionary  *map[string]struct{}
-	letters     []rune
-	input       string
-	latestWord  string
-	latestScore int
-	page        string
-	reaction    string
-	score       int
-	weight      map[rune]int
-	words       map[string]int
-	confirm     *huh.Confirm
+	dictionary     *map[string]struct{}
+	letters        []rune
+	input          string
+	latestWord     string
+	latestScore    int
+	maximumMatches int
+	maximumScore   int
+	page           string
+	reaction       string
+	score          int
+	weight         map[rune]int
+	words          map[string]int
+	confirm        *huh.Confirm
 }
 
 func (m *model) Reset() {
@@ -59,6 +61,7 @@ func (m *model) Reset() {
 	m.reaction = ""
 	m.score = 0
 	m.words = make(map[string]int)
+	m.countDictionaryMatches()
 }
 
 func initialModel() *model {
@@ -263,9 +266,9 @@ Letters:
 %s
 
 %s
-Total score: %d
 
-Maximum # of matches: %d
+Words found: %d / %d
+Total score: %d / %d
 
 Press:
 
@@ -278,8 +281,10 @@ Press:
 			Padding(2).
 			Render(spacedLetters),
 		previousWord,
+		len(m.words),
+		m.maximumMatches,
 		m.score,
-		m.countDictionaryMatches(),
+		m.maximumScore,
 	))
 
 	scoredWords := sortedKeys(m.words)
@@ -392,8 +397,7 @@ func convertRunesToStrings(runes []rune) []interface{} {
 	return strs
 }
 
-func (m *model) countDictionaryMatches() int {
-	matches := 0
+func (m *model) countDictionaryMatches() {
 	lettersMap := make(map[rune]any)
 	for _, letter := range m.letters {
 		lettersMap[letter] = struct{}{}
@@ -401,11 +405,10 @@ func (m *model) countDictionaryMatches() int {
 
 	for word := range *m.dictionary {
 		if canFormWord(word, lettersMap) {
-			matches++
+			m.maximumMatches++
+			m.maximumScore += m.scoreWord(word)
 		}
 	}
-
-	return matches
 }
 
 func canFormWord(word string, lettersMap map[rune]any) bool {
