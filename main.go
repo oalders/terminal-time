@@ -259,7 +259,7 @@ Press any letter key to exit this screen
 		previousWord = fmt.Sprintf(
 			"Previous word: %s (%d) %s",
 			m.latestWord,
-			m.words[m.latestWord],
+			m.latestScore,
 			reactionStyle.Render(m.reaction),
 		)
 	}
@@ -355,8 +355,10 @@ func loadDictionary() (*map[string]struct{}, error) {
 }
 
 func (m *model) isValidWord(word string) bool {
+	m.latestWord = word
 	if _, alreadyScored := m.words[word]; alreadyScored {
 		m.reaction = "(╯°□°）╯︵ ┻━┻"
+		m.latestScore = 0
 		return false
 	}
 	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
@@ -368,9 +370,9 @@ func (m *model) isValidWord(word string) bool {
 		m.latestScore = m.words[word]
 	} else {
 		m.reaction = "(✖╭╮✖)"
+		m.latestScore = 0
 	}
 	m.score += m.latestScore
-	m.latestWord = word
 	return exists
 }
 
