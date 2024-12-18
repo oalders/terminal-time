@@ -46,7 +46,7 @@ type model struct {
 	reaction    string
 	score       int
 	weight      map[rune]int
-	words       map[string]struct{}
+	words       map[string]int
 	confirm     *huh.Confirm
 }
 
@@ -58,7 +58,7 @@ func (m *model) Reset() {
 	m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
 	m.reaction = ""
 	m.score = 0
-	m.words = make(map[string]struct{})
+	m.words = make(map[string]int)
 }
 
 func initialModel() *model {
@@ -237,8 +237,8 @@ Press any letter key to exit this screen
 		Height(1)
 
 	reactionStyle := lipgloss.NewStyle()
-		// Foreground(lipgloss.Color("#000000")).
-		// Background(lipgloss.Color("#FFFFFF"))
+	// Foreground(lipgloss.Color("#000000")).
+	// Background(lipgloss.Color("#FFFFFF"))
 
 	spacedLetters := fmt.Sprintf(
 		`
@@ -253,7 +253,7 @@ Press any letter key to exit this screen
 		previousWord = fmt.Sprintf(
 			"Previous word: %s (%d) %s",
 			m.latestWord,
-			m.latestScore,
+			m.words[m.latestWord],
 			reactionStyle.Render(m.reaction),
 		)
 	}
@@ -282,7 +282,13 @@ Press:
 		m.countDictionaryMatches(),
 	))
 
-	history := historyStyle.Render("\n" + strings.Join(sortedKeys(m.words), "\n"))
+	scoredWords := sortedKeys(m.words)
+	scoreHistory := ""
+
+	for _, word := range scoredWords {
+		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.words[word])
+	}
+	history := historyStyle.Render("\n" + scoreHistory)
 	height := int(math.Max(
 		float64(lipgloss.Height(scoreboard)),
 		float64(lipgloss.Height(history)),
@@ -349,11 +355,9 @@ func (m *model) isValidWord(word string) bool {
 	m.latestScore = 0
 	// we don't ever want to score a correct guess twice
 	if exists {
-		m.words[word] = struct{}{}
-		for _, v := range word {
-			m.latestScore += m.weight[v]
-		}
+		m.words[word] = m.scoreWord(word)
 		m.reaction = "\\o/"
+		m.latestScore = m.words[word]
 	} else {
 		m.reaction = "(✖╭╮✖)"
 	}
@@ -371,7 +375,7 @@ func isAlpha(word string) bool {
 	return true
 }
 
-func sortedKeys(m map[string]struct{}) []string {
+func sortedKeys(m map[string]int) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -414,4 +418,12 @@ func canFormWord(word string, lettersMap map[rune]any) bool {
 		}
 	}
 	return true
+}
+
+func (m *model) scoreWord(word string) int {
+	score := 0
+	for _, v := range word {
+		score += m.weight[v]
+	}
+	return score
 }
