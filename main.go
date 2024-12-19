@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	letterGroup  = 10
-	helpTemplate = `
+	letterGroupSize = 10
+	helpTemplate    = `
 
 You will be assigned a random collection of letters.
 
@@ -33,14 +33,21 @@ Press:
 * ctrl-s to shuffle the letters
 * ctrl-n start a new game
 	`
+	splashTemplate = `
+▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
+  █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
+  █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
+  █  ▐▙▄▄▖▐▌ ▐▌▐▌  ▐▌▗▄█▄▖▐▌  ▐▌▐▌ ▐▌▐▙▄▄▖      █  ▗▄█▄▖▐▌  ▐▌▐▙▄▄▖
+`
+
 	confirmationPage = "confirmation"
 	helpPage         = "help"
 	mainPage         = "main"
 	splashPage       = "splash"
 
-	width            = 78
-	scoreboardHeight = 30
 	leftPadding      = 1
+	scoreboardHeight = 30
+	width            = 78
 )
 
 type model struct {
@@ -64,7 +71,7 @@ func (m *model) Reset() {
 	m.latestWord = ""
 	m.latestScore = 0
 	m.page = mainPage
-	m.letters = randomLetters(letterGroup)
+	m.letters = randomLetters(letterGroupSize)
 	m.reaction = ""
 	m.score = 0
 	m.words = make(map[string]int)
@@ -218,14 +225,8 @@ Press any letter key to exit this screen
 	case confirmationPage:
 		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
 	case splashPage:
-		splash := `
-▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
-  █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
-  █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
-  █  ▐▙▄▄▖▐▌ ▐▌▐▌  ▐▌▗▄█▄▖▐▌  ▐▌▐▌ ▐▌▐▙▄▄▖      █  ▗▄█▄▖▐▌  ▐▌▐▙▄▄▖
-`
 		postfix := `Press any letter key to begin your game`
-		return scoreboardStyle.Render(splash + helpTemplate + "\n" + postfix)
+		return scoreboardStyle.Render(splashTemplate + helpTemplate + "\n" + postfix)
 	}
 
 	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
