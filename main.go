@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	letterGroup = 10
-	help        = `
+	letterGroup  = 10
+	helpTemplate = `
 
 You will be assigned a random collection of letters.
 
@@ -34,6 +34,10 @@ Press:
 * ctrl-s to shuffle the letters
 * ctrl-n start a new game
 	`
+	confirmationPage = "confirmation"
+	helpPage         = "help"
+	mainPage         = "main"
+	splashPage       = "splash"
 )
 
 type model struct {
@@ -56,7 +60,7 @@ func (m *model) Reset() {
 	m.input = ""
 	m.latestWord = ""
 	m.latestScore = 0
-	m.page = "main"
+	m.page = mainPage
 	m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
 	m.reaction = ""
 	m.score = 0
@@ -83,7 +87,7 @@ func initialModel() *model {
 		},
 	}
 	m.Reset()
-	m.page = "splash"
+	m.page = splashPage
 	return &m
 }
 
@@ -133,26 +137,26 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch m.page {
-	case "confirmation":
+	case confirmationPage:
 		switch msg := msg.(type) {
 		case tea.KeyMsg:
 			switch msg.String() {
 			case "y", "Y":
 				m.Reset()
 			case "n", "N":
-				m.page = "main"
+				m.page = mainPage
 				m.confirm = nil
 			case "left", "right":
 				m.confirm.Update(msg)
 			}
 		}
-	case "help":
+	case helpPage:
 		if _, ok := msg.(tea.KeyMsg); ok {
-			m.page = "main"
+			m.page = mainPage
 		}
-	case "splash":
+	case splashPage:
 		if _, ok := msg.(tea.KeyMsg); ok {
-			m.page = "main"
+			m.page = mainPage
 		}
 	default:
 		switch msg := msg.(type) {
@@ -168,7 +172,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.input = m.input[:len(m.input)-1]
 				}
 			case "ctrl+n":
-				m.page = "confirmation"
+				m.page = confirmationPage
 				m.confirm = huh.NewConfirm().
 					Title("Are you sure you want to start a new game? Your progress will be lost. (y/n)").
 					Affirmative("Yes").
@@ -179,7 +183,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
 				})
 			case "ctrl+h":
-				m.page = "help"
+				m.page = helpPage
 			case "ctrl+c":
 				return m, tea.Quit
 			default:
@@ -211,14 +215,14 @@ func (m model) View() string {
 		Height(scoreboardHeight)
 
 	switch m.page {
-	case "help":
+	case helpPage:
 		postfix := `
 Press any letter key to exit this screen
 `
-		return scoreboardStyle.Render(help + postfix)
-	case "confirmation":
+		return scoreboardStyle.Render(helpTemplate + postfix)
+	case confirmationPage:
 		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
-	case "splash":
+	case splashPage:
 		splash := `
 ▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
   █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
@@ -226,7 +230,7 @@ Press any letter key to exit this screen
   █  ▐▙▄▄▖▐▌ ▐▌▐▌  ▐▌▗▄█▄▖▐▌  ▐▌▐▌ ▐▌▐▙▄▄▖      █  ▗▄█▄▖▐▌  ▐▌▐▙▄▄▖
 `
 		postfix := `Press any letter key to begin your game`
-		return scoreboardStyle.Render(splash + help + "\n" + postfix)
+		return scoreboardStyle.Render(splash + helpTemplate + "\n" + postfix)
 	}
 
 	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
