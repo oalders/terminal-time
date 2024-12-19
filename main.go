@@ -37,6 +37,10 @@ Press:
 	helpPage         = "help"
 	mainPage         = "main"
 	splashPage       = "splash"
+
+	width            = 78
+	scoreboardHeight = 30
+	leftPadding      = 1
 )
 
 type model struct {
@@ -195,12 +199,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
-	width := 78
-	scoreboardHeight := 30
-	leftPadding := 1
-
-	// lettersWithSpaces := strings.Join(strings.Split(string(m.letters), ""), " ")
-
 	scoreboardStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FAFAFA")).
