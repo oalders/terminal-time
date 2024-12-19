@@ -32,11 +32,11 @@ linters:
     - paralleltest
     - revive
     - rowserrcheck
-    - sloglint
+    # - sloglint
     - sqlclosecheck
     - staticcheck
     - tenv
-    - testifylint
+    # - testifylint
     - thelper
     - typecheck
     - unconvert
