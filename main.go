@@ -5,11 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand"
+	"math/rand/v2"
 	"os"
 	"sort"
 	"strings"
-	"time"
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -61,7 +60,7 @@ func (m *model) Reset() {
 	m.latestWord = ""
 	m.latestScore = 0
 	m.page = mainPage
-	m.letters = randomLetters(letterGroup, rand.New(rand.NewSource(time.Now().UnixNano())))
+	m.letters = randomLetters(letterGroup)
 	m.reaction = ""
 	m.score = 0
 	m.words = make(map[string]int)
@@ -91,7 +90,7 @@ func initialModel() *model {
 	return &m
 }
 
-func randomLetters(size int, r *rand.Rand) []rune {
+func randomLetters(size int) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
 
@@ -102,14 +101,14 @@ func randomLetters(size int, r *rand.Rand) []rune {
 	used := make(map[rune]bool)
 
 	for len(letters) < numVowels {
-		letter := vowels[r.Intn(len(vowels))]
+		letter := vowels[rand.IntN(len(vowels))] //nolint:gosec
 		if !used[letter] {
 			letters = append(letters, letter)
 			used[letter] = true
 		}
 	}
 	for len(letters) < size {
-		letter := consonants[r.Intn(len(consonants))]
+		letter := consonants[rand.IntN(len(consonants))] //nolint:gosec
 		if letter == 'q' && !used['u'] {
 			continue
 		}
@@ -119,7 +118,7 @@ func randomLetters(size int, r *rand.Rand) []rune {
 		}
 	}
 
-	r.Shuffle(len(letters), func(i, j int) {
+	rand.Shuffle(len(letters), func(i, j int) {
 		letters[i], letters[j] = letters[j], letters[i]
 	})
 
