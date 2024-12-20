@@ -18,13 +18,14 @@ import (
 
 const (
 	letterGroupSize = 10
+	minWordSize     = 3
 	helpTemplate    = `
 
 You will be assigned a random collection of letters.
 
 Use these letters to make English words.
 
-Words must be at least 3 characters long.
+Words must be at least %d characters long.
 
 Press:
 
@@ -221,12 +222,16 @@ func (m model) View() string {
 		postfix := `
 Press any letter key to exit this screen
 `
-		return scoreboardStyle.Render(helpTemplate + postfix)
+		return scoreboardStyle.Render(
+			fmt.Sprintf(helpTemplate, minWordSize),
+			helpTemplate+postfix,
+		)
 	case confirmationPage:
 		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
 	case splashPage:
 		postfix := `Press any letter key to begin your game`
-		return scoreboardStyle.Render(splashTemplate + helpTemplate + "\n" + postfix)
+		return scoreboardStyle.Render(splashTemplate + fmt.Sprintf(
+			helpTemplate, minWordSize) + "\n" + postfix)
 	}
 
 	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
@@ -416,7 +421,7 @@ func (m *model) countDictionaryMatches() {
 }
 
 func canFormWord(word string, lettersMap map[rune]any) bool {
-	if len(word) < 3 {
+	if len(word) < minWordSize {
 		return false
 	}
 	for _, letter := range word {
