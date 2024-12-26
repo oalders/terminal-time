@@ -18,7 +18,7 @@ import (
 
 const (
 	letterGroupSize = 10
-	minWordSize     = 3
+	minWordSize     = 4
 	helpTemplate    = `
 
 You will be assigned a random collection of letters.
@@ -179,7 +179,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg, ok := msg.(tea.KeyMsg); ok {
 			switch msg.String() {
 			case "enter":
-				if len(m.input) > 2 {
+				if len(m.input) >= minWordSize {
 					m.isValidWord(m.input)
 					m.input = ""
 				}
