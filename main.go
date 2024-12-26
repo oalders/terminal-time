@@ -216,7 +216,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
-	scoreboardStyle := lipgloss.NewStyle().
+	leftStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4")).
@@ -231,7 +231,7 @@ func (m model) View() string {
 		postfix := `
 Press any letter key to exit this screen
 `
-		return scoreboardStyle.Render(
+		return leftStyle.Render(
 			fmt.Sprintf(helpTemplate, minWordSize),
 			helpTemplate+postfix,
 		)
@@ -239,13 +239,13 @@ Press any letter key to exit this screen
 		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
 	case splashPage:
 		postfix := `Press any letter key to begin your game`
-		return scoreboardStyle.Render(splashTemplate + fmt.Sprintf(
+		return leftStyle.Render(splashTemplate + fmt.Sprintf(
 			helpTemplate, minWordSize) + "\n" + postfix)
 	}
 
-	historyStyle := scoreboardStyle.Background(lipgloss.Color("#9B79F4"))
+	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
 
-	inputStyle := lipgloss.NewStyle().
+	topStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FFFFFF")).
 		Background(lipgloss.Color("#000000")).
@@ -276,7 +276,7 @@ Press any letter key to exit this screen
 			reactionStyle.Render(m.game.reaction),
 		)
 	}
-	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
+	scoreboard := leftStyle.Render(fmt.Sprintf(
 		`
 Letters:
 %s
@@ -309,7 +309,7 @@ Press:
 	for _, word := range scoredWords {
 		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.game.words[word])
 	}
-	history := historyStyle.Render("\n" + scoreHistory)
+	history := rightStyle.Render("\n" + scoreHistory)
 	height := int(math.Max(
 		float64(lipgloss.Height(scoreboard)),
 		float64(lipgloss.Height(history)),
@@ -318,14 +318,14 @@ Press:
 	// Join the two left and right panes together
 	main := lipgloss.JoinHorizontal(
 		lipgloss.Top,
-		scoreboardStyle.PaddingLeft(0).Height(height).Render(scoreboard),
-		historyStyle.PaddingLeft(0).Height(height).Render(history),
+		leftStyle.PaddingLeft(0).Height(height).Render(scoreboard),
+		rightStyle.PaddingLeft(0).Height(height).Render(history),
 	)
 
 	// Add an input bar to the top
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
-		inputStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(
+		topStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(
 			m.input,
 		),
 		main,
