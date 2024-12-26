@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"sort"
 	"strings"
 	"unicode"
@@ -344,6 +345,26 @@ func main() {
 
 func loadDictionary() (*map[string]struct{}, error) {
 	dictionary := make(map[string]struct{})
+
+	// Run the Aspell command
+	cmd := exec.Command("sh", "-c", "aspell -d en_US dump master | grep -v \"'\" | grep -v [A-Z] | sort")
+	output, err := cmd.Output()
+	if err == nil && len(output) > 0 {
+		// Use Aspell output to load the dictionary
+		scanner := bufio.NewScanner(strings.NewReader(string(output)))
+		for scanner.Scan() {
+			word := strings.ToLower(strings.TrimSpace(scanner.Text()))
+			if isAlpha(word) {
+				dictionary[word] = struct{}{}
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, errors.Join(err, fmt.Errorf("scanning Aspell output"))
+		}
+		return &dictionary, nil
+	}
+
+	// Fall back to /usr/share/dict/words if Aspell command fails or produces no output
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
 		fmt.Printf("Error loading dictionary: %v", err) //nolint:forbidigo
