@@ -30,10 +30,11 @@ Words must be at least %d characters long.
 
 Press:
 
-* backspace to delete a character
-* enter to submit
-* ctrl-s to shuffle the letters
-* ctrl-n start a new game
+* backspace - delete a character
+* enter - submit
+* ctrl-s - shuffle the letters
+* ctrl-n - start a new game
+* ctrl-q - quit
 	`
 	splashTemplate = `
 ▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
@@ -149,7 +150,7 @@ func (m model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if keyMsg, ok := msg.(tea.KeyMsg); ok {
-		if keyMsg.String() == "ctrl+c" {
+		if keyMsg.String() == "ctrl+c" || keyMsg.String() == "ctrl+q" {
 			return m, tea.Quit
 		}
 	}
