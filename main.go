@@ -52,42 +52,38 @@ Press:
 )
 
 type model struct {
-	dictionary     *map[string]struct{}
-	letters        []rune
-	input          string
-	latestWord     string
-	latestScore    int
-	maximumMatches int
-	maximumScore   int
-	page           string
-	reaction       string
-	score          int
-	weight         map[rune]int
-	words          map[string]int
-	confirm        *huh.Confirm
+	dictionary *map[string]struct{}
+	game       game
+	input      string
+	page       string
+	weight     map[rune]int
+	confirm    *huh.Confirm
 }
 
-func (m *model) Reset() {
+type game struct {
+	latestScore    int
+	latestWord     string
+	letters        []rune
+	maximumMatches int
+	maximumScore   int
+	reaction       string
+	score          int
+	words          map[string]int
+}
+
+func (m *model) ResetGame() {
 	m.input = ""
-	m.latestWord = ""
-	m.latestScore = 0
 	m.page = mainPage
-	m.letters = randomLetters(letterGroupSize)
-	m.reaction = ""
-	m.score = 0
-	m.words = make(map[string]int)
+	m.game = game{words: make(map[string]int)}
+}
+
+func (m *model) InitLetters() {
+	m.game.letters = randomLetters(letterGroupSize)
 	m.countDictionaryMatches()
 }
 
 func initialModel() *model {
-	dictionary, err := loadDictionary()
-	if err != nil {
-		fmt.Printf("Error: %v", err) //nolint:forbidigo
-		os.Exit(1)
-	}
-
 	m := model{
-		dictionary: dictionary,
 		weight: map[rune]int{
 			'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
 			'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
@@ -97,7 +93,16 @@ func initialModel() *model {
 			'z': 10,
 		},
 	}
-	m.Reset()
+	go func() {
+		dictionary, err := loadDictionary()
+		if err != nil {
+			fmt.Printf("Error: %v", err) //nolint:forbidigo
+			os.Exit(1)
+		}
+		m.dictionary = dictionary
+	}()
+
+	m.ResetGame()
 	m.page = splashPage
 	return &m
 }
@@ -152,7 +157,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg, ok := msg.(tea.KeyMsg); ok {
 			switch msg.String() {
 			case "y", "Y":
-				m.Reset()
+				m.ResetGame()
+				m.InitLetters()
 			case "n", "N":
 				m.page = mainPage
 				m.confirm = nil
@@ -167,6 +173,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case splashPage:
 		if _, ok := msg.(tea.KeyMsg); ok {
 			m.page = mainPage
+			m.InitLetters()
 		}
 	default:
 		if msg, ok := msg.(tea.KeyMsg); ok {
@@ -188,15 +195,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					Negative("No").
 					Value(new(bool))
 			case "ctrl+s":
-				rand.Shuffle(len(m.letters), func(i, j int) {
-					m.letters[i], m.letters[j] = m.letters[j], m.letters[i]
+				rand.Shuffle(len(m.game.letters), func(i, j int) {
+					m.game.letters[i], m.game.letters[j] = m.game.letters[j], m.game.letters[i]
 				})
 			case "ctrl+h":
 				m.page = helpPage
 			case "ctrl+c":
 				return m, tea.Quit
 			default:
-				if len(msg.String()) == 1 && strings.ContainsRune(string(m.letters), rune(msg.String()[0])) {
+				if len(msg.String()) == 1 && strings.ContainsRune(string(m.game.letters), rune(msg.String()[0])) {
 					m.input += msg.String()
 				}
 			}
@@ -256,15 +263,15 @@ Press any letter key to exit this screen
 %s     %s
 %s     %s
 %s  %s  %s
-	`, convertRunesToStrings(m.letters)...,
+	`, convertRunesToStrings(m.game.letters)...,
 	)
 	previousWord := ""
-	if m.latestWord != "" {
+	if m.game.latestWord != "" {
 		previousWord = fmt.Sprintf(
 			"Previous word: %s (%d) %s",
-			m.latestWord,
-			m.latestScore,
-			reactionStyle.Render(m.reaction),
+			m.game.latestWord,
+			m.game.latestScore,
+			reactionStyle.Render(m.game.reaction),
 		)
 	}
 	scoreboard := scoreboardStyle.Render(fmt.Sprintf(
@@ -288,17 +295,17 @@ Press:
 			Padding(2).
 			Render(spacedLetters),
 		previousWord,
-		len(m.words),
-		m.maximumMatches,
-		m.score,
-		m.maximumScore,
+		len(m.game.words),
+		m.game.maximumMatches,
+		m.game.score,
+		m.game.maximumScore,
 	))
 
-	scoredWords := sortedKeys(m.words)
+	scoredWords := sortedKeys(m.game.words)
 	scoreHistory := ""
 
 	for _, word := range scoredWords {
-		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.words[word])
+		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.game.words[word])
 	}
 	history := historyStyle.Render("\n" + scoreHistory)
 	height := int(math.Max(
@@ -359,24 +366,24 @@ func loadDictionary() (*map[string]struct{}, error) {
 }
 
 func (m *model) isValidWord(word string) bool {
-	m.latestWord = word
-	if _, alreadyScored := m.words[word]; alreadyScored {
-		m.reaction = "(╯°□°）╯︵ ┻━┻"
-		m.latestScore = 0
+	m.game.latestWord = word
+	if _, alreadyScored := m.game.words[word]; alreadyScored {
+		m.game.reaction = "(╯°□°）╯︵ ┻━┻"
+		m.game.latestScore = 0
 		return false
 	}
 	_, exists := (*m.dictionary)[strings.TrimSpace(word)]
-	m.latestScore = 0
+	m.game.latestScore = 0
 	// we don't ever want to score a correct guess twice
 	if exists {
-		m.words[word] = m.scoreWord(word)
-		m.reaction = "\\o/"
-		m.latestScore = m.words[word]
+		m.game.words[word] = m.scoreWord(word)
+		m.game.reaction = "\\o/"
+		m.game.latestScore = m.game.words[word]
 	} else {
-		m.reaction = "(✖╭╮✖)"
-		m.latestScore = 0
+		m.game.reaction = "(✖╭╮✖)"
+		m.game.latestScore = 0
 	}
-	m.score += m.latestScore
+	m.game.score += m.game.latestScore
 	return exists
 }
 
@@ -408,14 +415,14 @@ func convertRunesToStrings(runes []rune) []interface{} {
 
 func (m *model) countDictionaryMatches() {
 	lettersMap := make(map[rune]any)
-	for _, letter := range m.letters {
+	for _, letter := range m.game.letters {
 		lettersMap[letter] = struct{}{}
 	}
 
 	for word := range *m.dictionary {
 		if canFormWord(word, lettersMap) {
-			m.maximumMatches++
-			m.maximumScore += m.scoreWord(word)
+			m.game.maximumMatches++
+			m.game.maximumScore += m.scoreWord(word)
 		}
 	}
 }
