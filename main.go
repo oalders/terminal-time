@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
@@ -68,6 +69,7 @@ type game struct {
 	letters        []rune
 	maximumMatches int
 	maximumScore   int
+	progress       progress.Model
 	reaction       string
 	score          int
 	words          map[string]int
@@ -82,6 +84,7 @@ func (m *model) ResetGame() {
 func (m *model) InitLetters() {
 	m.game.letters = randomLetters(letterGroupSize)
 	m.countDictionaryMatches()
+	m.game.progress = progress.New(progress.WithDefaultGradient())
 }
 
 func initialModel() *model {
@@ -256,6 +259,8 @@ Press any letter key to exit this screen
 			reactionStyle.Render(m.game.reaction),
 		)
 	}
+
+	progressPercent := float64(float64(m.game.score) / float64(m.game.maximumScore))
 	scoreboard := fmt.Sprintf(
 		`
 Letters:
@@ -265,6 +270,8 @@ Letters:
 
 Words found: %d / %d
 Total score: %d / %d
+
+%s
 
 Press:
 
@@ -281,6 +288,7 @@ Press:
 		m.game.maximumMatches,
 		m.game.score,
 		m.game.maximumScore,
+		m.game.progress.ViewAs(progressPercent),
 	)
 
 	scoredWords := sortedKeys(m.game.words)
