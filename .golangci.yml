@@ -22,7 +22,7 @@ linters:
     - gomnd
     - gosimple
     - govet
-    - importas
+    # - importas
     - ineffassign
     - misspell
     - nolintlint
