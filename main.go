@@ -468,10 +468,22 @@ func (m *model) countDictionaryMatches() {
 		lettersMap[letter] = struct{}{}
 	}
 
+	file, err := os.Create("/tmp/words.txt")
+	if err != nil {
+		fmt.Printf("Error creating file: %v", err) //nolint:forbidigo
+		return
+	}
+	defer file.Close()
+
 	for word := range *m.dictionary {
 		if canFormWord(word, lettersMap) {
 			m.game.maximumMatches++
 			m.game.maximumScore += m.scoreWord(word)
+			_, err := file.WriteString(word + "\n")
+			if err != nil {
+				fmt.Printf("Error writing to file: %v", err) //nolint:forbidigo
+				return
+			}
 		}
 	}
 }
