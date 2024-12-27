@@ -84,7 +84,7 @@ func (m *model) ResetGame() {
 func (m *model) InitLetters() {
 	m.game.letters = randomLetters(letterGroupSize)
 	m.countDictionaryMatches()
-	m.game.progress = progress.New(progress.WithDefaultGradient())
+	m.game.progress = progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-4))
 }
 
 func initialModel() *model {
@@ -250,6 +250,12 @@ Press any letter key to exit this screen
 %s  %s  %s
 	`, convertRunesToStrings(m.game.letters)...,
 	)
+
+	centerStyle := lipgloss.NewStyle().
+		Align(lipgloss.Center).
+		Width(width).Background(lipgloss.Color("#000000"))
+
+	centeredLetters := centerStyle.Render(spacedLetters)
 	previousWord := ""
 	if m.game.latestWord != "" {
 		previousWord = fmt.Sprintf(
@@ -277,12 +283,7 @@ Press:
 
 * ctrl+h for help
 `,
-		lipgloss.
-			NewStyle().
-			Background(lipgloss.Color("#9B79F4")).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Padding(2).
-			Render(spacedLetters),
+		centeredLetters,
 		previousWord,
 		len(m.game.words),
 		m.game.maximumMatches,
