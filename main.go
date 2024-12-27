@@ -366,7 +366,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 	dictionary := make(map[string]struct{})
 
 	// Run the Aspell command
-	cmd := exec.Command("sh", "-c", "aspell -d en_US dump master | grep -v \"'\" | grep -v [A-Z] | sort")
+	cmd := exec.Command("sh", "-c", "aspell -d en_US dump master | grep -v \"'\" | grep -v [A-Z]")
 	output, err := cmd.Output()
 	if err == nil && len(output) > 0 {
 		// Use Aspell output to load the dictionary
