@@ -75,6 +75,18 @@ type game struct {
 	words          map[string]int
 }
 
+var leftStyle = lipgloss.NewStyle().
+	Bold(true).
+	Foreground(lipgloss.Color("#FAFAFA")).
+	Background(lipgloss.Color("#7D56F4")).
+	PaddingTop(0).
+	PaddingLeft(leftPadding).
+	PaddingBottom(0).
+	Width(width).
+	Height(minHeight)
+
+var rightStyle = leftStyle.Background(lipgloss.Color("#9B79F4"))
+
 func (m *model) ResetGame() {
 	m.input = ""
 	m.page = mainPage
@@ -299,35 +311,12 @@ Press:
 		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.game.words[word])
 	}
 
-	leftStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FAFAFA")).
-		Background(lipgloss.Color("#7D56F4")).
-		PaddingTop(0).
-		PaddingLeft(leftPadding).
-		PaddingBottom(0).
-		Width(width).
-		Height(minHeight)
-
-	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
 	history := rightStyle.Render("\n" + scoreHistory)
 
 	return renderView(scoreboard, history, m.input)
 }
 
 func renderView(left, right, top string) string {
-	leftStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FAFAFA")).
-		Background(lipgloss.Color("#7D56F4")).
-		PaddingTop(0).
-		PaddingLeft(leftPadding).
-		PaddingBottom(0).
-		Width(width).
-		Height(minHeight)
-
-	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
-
 	topStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("#FFFFFF")).
