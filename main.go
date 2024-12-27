@@ -48,9 +48,9 @@ Press:
 	mainPage         = "main"
 	splashPage       = "splash"
 
-	leftPadding      = 1
-	scoreboardHeight = 30
-	width            = 78
+	leftPadding = 1
+	minHeight   = 40
+	width       = 78
 )
 
 type model struct {
@@ -216,44 +216,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
-	leftStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FAFAFA")).
-		Background(lipgloss.Color("#7D56F4")).
-		PaddingTop(0).
-		PaddingLeft(leftPadding).
-		PaddingBottom(0).
-		Width(width).
-		Height(scoreboardHeight)
-
 	switch m.page {
 	case helpPage:
 		postfix := `
 Press any letter key to exit this screen
 `
-		return leftStyle.Render(
-			fmt.Sprintf(helpTemplate, minWordSize),
-			helpTemplate+postfix,
+		return renderView(
+			fmt.Sprintf(helpTemplate, minWordSize)+postfix,
+			"",
+			"",
 		)
+
 	case confirmationPage:
-		return lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(m.confirm.View())
+		return renderView(m.confirm.View(), "", "")
 	case splashPage:
 		postfix := `Press any letter key to begin your game`
-		return leftStyle.Render(splashTemplate + fmt.Sprintf(
-			helpTemplate, minWordSize) + "\n" + postfix)
+		return renderView(splashTemplate+fmt.Sprintf(
+			helpTemplate, minWordSize)+"\n"+postfix, "", "")
 	}
-
-	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
-
-	topStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FFFFFF")).
-		Background(lipgloss.Color("#000000")).
-		PaddingTop(0).
-		PaddingLeft(leftPadding).
-		PaddingBottom(0).
-		Width(width * 2).
-		Height(1)
 
 	reactionStyle := lipgloss.NewStyle()
 	// Foreground(lipgloss.Color("#000000")).
@@ -276,7 +256,7 @@ Press any letter key to exit this screen
 			reactionStyle.Render(m.game.reaction),
 		)
 	}
-	scoreboard := leftStyle.Render(fmt.Sprintf(
+	scoreboard := fmt.Sprintf(
 		`
 Letters:
 %s
@@ -301,7 +281,7 @@ Press:
 		m.game.maximumMatches,
 		m.game.score,
 		m.game.maximumScore,
-	))
+	)
 
 	scoredWords := sortedKeys(m.game.words)
 	scoreHistory := ""
@@ -309,25 +289,63 @@ Press:
 	for _, word := range scoredWords {
 		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.game.words[word])
 	}
+
+	leftStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FAFAFA")).
+		Background(lipgloss.Color("#7D56F4")).
+		PaddingTop(0).
+		PaddingLeft(leftPadding).
+		PaddingBottom(0).
+		Width(width).
+		Height(minHeight)
+
+	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
 	history := rightStyle.Render("\n" + scoreHistory)
+
+	return renderView(scoreboard, history, m.input)
+}
+
+func renderView(left, right, top string) string {
+	leftStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FAFAFA")).
+		Background(lipgloss.Color("#7D56F4")).
+		PaddingTop(0).
+		PaddingLeft(leftPadding).
+		PaddingBottom(0).
+		Width(width).
+		Height(minHeight)
+
+	rightStyle := leftStyle.Background(lipgloss.Color("#9B79F4"))
+
+	topStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(lipgloss.Color("#000000")).
+		PaddingTop(0).
+		PaddingLeft(leftPadding).
+		PaddingBottom(0).
+		Width(width * 2).
+		Height(1)
+
 	height := int(math.Max(
-		float64(lipgloss.Height(scoreboard)),
-		float64(lipgloss.Height(history)),
+		float64(lipgloss.Height(left)),
+		float64(lipgloss.Height(right)),
 	))
+	height = int(math.Max(float64(height), float64(minHeight)))
 
 	// Join the two left and right panes together
 	main := lipgloss.JoinHorizontal(
 		lipgloss.Top,
-		leftStyle.PaddingLeft(0).Height(height).Render(scoreboard),
-		rightStyle.PaddingLeft(0).Height(height).Render(history),
+		leftStyle.PaddingLeft(0).Height(height).Render(left),
+		rightStyle.PaddingLeft(0).Height(height).Render(right),
 	)
 
 	// Add an input bar to the top
 	layout := lipgloss.JoinVertical(
 		lipgloss.Center,
-		topStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(
-			m.input,
-		),
+		topStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(top),
 		main,
 	)
 
@@ -359,7 +377,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 				dictionary[word] = struct{}{}
 			}
 		}
-		if err := scanner.Err(); err != nil {
+		if e := scanner.Err(); e != nil {
 			return nil, errors.Join(err, fmt.Errorf("scanning Aspell output"))
 		}
 		return &dictionary, nil
