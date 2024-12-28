@@ -263,15 +263,14 @@ Press any letter key to exit this screen
 		return renderView(
 			fmt.Sprintf(helpTemplate, minWordSize)+postfix,
 			"",
-			"",
 		)
 
 	case confirmationPage:
-		return renderView(m.confirm.View(), "", "")
+		return renderView(m.confirm.View(), "")
 	case splashPage:
 		postfix := `Press any letter key to begin your game`
 		return renderView(splashTemplate+fmt.Sprintf(
-			helpTemplate, minWordSize)+"\n"+postfix, "", "")
+			helpTemplate, minWordSize)+"\n"+postfix, "")
 	}
 
 	reactionStyle := lipgloss.NewStyle()
@@ -310,6 +309,8 @@ Letters:
 
 %s
 
+%s
+
 Words found: %d / %d
 Total score: %d / %d
 
@@ -320,6 +321,7 @@ Press:
 * ctrl+h for help
 `,
 		centeredLetters,
+		m.input,
 		previousWord,
 		len(m.game.words),
 		m.game.maximumMatches,
@@ -343,20 +345,10 @@ Press:
 
 	history := rightStyle.Render("\n" + m.game.historyTable.View())
 
-	return renderView(scoreboard, history, m.input)
+	return renderView(scoreboard, history)
 }
 
-func renderView(left, right, top string) string {
-	topStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#FFFFFF")).
-		Background(lipgloss.Color("#000000")).
-		PaddingTop(0).
-		PaddingLeft(leftPadding).
-		PaddingBottom(0).
-		Width(width * 2).
-		Height(1)
-
+func renderView(left, right string) string {
 	height := int(math.Max(
 		float64(lipgloss.Height(left)),
 		float64(lipgloss.Height(right)),
@@ -370,16 +362,7 @@ func renderView(left, right, top string) string {
 		rightStyle.PaddingLeft(0).Height(height).Render(right),
 	)
 
-	// Add an input bar to the top
-	layout := lipgloss.JoinVertical(
-		lipgloss.Center,
-		topStyle.PaddingTop(1).PaddingBottom(1).Width(lipgloss.Width(main)).Render(top),
-		main,
-	)
-
-	game := lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).Render(layout)
-
-	return game
+	return main
 }
 
 func main() {
