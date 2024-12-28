@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/bubbles/progress"
+	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
@@ -64,6 +65,7 @@ type model struct {
 }
 
 type game struct {
+	historyTable   table.Model
 	latestScore    int
 	latestWord     string
 	letters        []rune
@@ -91,6 +93,28 @@ func (m *model) ResetGame() {
 	m.input = ""
 	m.page = mainPage
 	m.game = game{words: make(map[string]int)}
+	columns := []table.Column{
+		{Title: "Word", Width: 20},
+		{Title: "Score", Width: 5},
+	}
+
+	headerStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FAFAFA")).
+		Background(lipgloss.Color("#7D56F4"))
+	cellStyle := lipgloss.NewStyle().
+		Bold(false).
+		Foreground(lipgloss.Color("#7D56F4")).
+		Background(lipgloss.Color("#FAFAFA"))
+	// Apply the styles to the table
+	m.game.historyTable = table.New(
+		table.WithColumns(columns),
+		table.WithHeight(minHeight),
+		table.WithStyles(table.Styles{
+			Header: headerStyle,
+			Cell:   cellStyle,
+		}),
+	)
 }
 
 func (m *model) InitLetters() {
@@ -289,7 +313,7 @@ Letters:
 Words found: %d / %d
 Total score: %d / %d
 
-%s
+ %s
 
 Press:
 
@@ -307,11 +331,17 @@ Press:
 	scoredWords := sortedKeys(m.game.words)
 	scoreHistory := ""
 
-	for _, word := range scoredWords {
+	rows := []table.Row{}
+	for i, word := range scoredWords {
 		scoreHistory += fmt.Sprintf("%s (%d)\n", word, m.game.words[word])
+		rows = append(rows, table.Row{word, fmt.Sprintf("%d", m.game.words[word])})
+		if word == m.game.latestWord {
+			m.game.historyTable.SetCursor(i)
+		}
 	}
+	m.game.historyTable.SetRows(rows)
 
-	history := rightStyle.Render("\n" + scoreHistory)
+	history := rightStyle.Render("\n" + m.game.historyTable.View())
 
 	return renderView(scoreboard, history, m.input)
 }
