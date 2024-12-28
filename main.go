@@ -321,7 +321,12 @@ Press:
 * ctrl+h for help
 `,
 		centeredLetters,
-		m.input,
+		lipgloss.NewStyle().
+			Width(15).
+			Bold(true).
+			Background(lipgloss.Color("#000000")).
+			MarginLeft(1).
+			Render(m.input),
 		previousWord,
 		len(m.game.words),
 		m.game.maximumMatches,
