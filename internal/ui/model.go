@@ -87,7 +87,6 @@ func (m *Model) startRound(letters []rune) {
 	// A failure to write the answer file must not stop the game. Printing
 	// while the TUI owns the screen would corrupt it, so the main view shows
 	// the error instead.
-	m.answerErr = nil
 	if m.answerFile != "" {
 		m.answerErr = writeWordList(m.answerFile, m.game.Answers())
 	}

@@ -272,7 +272,7 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "later")
 	path := filepath.Join(dir, "answers.txt")
 	m := New(nil, path)
-	m.dict = dictionary.New("table", "joke")
+	m.dict = dictionary.New("table", "tablet", "joke")
 
 	m.startRound([]rune("tablexyzio"))
 	if m.answerErr == nil {
