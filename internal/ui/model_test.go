@@ -409,10 +409,8 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m.Update(keyPress("a"))
 		m.startRound([]rune("tablexyzio"))
 		checkFits(t, m, "main page")
-		for _, r := range "TABLEXYZIO" {
-			if !strings.ContainsRune(m.View(), r) {
-				t.Errorf("at %dx%d the main page should show the letter %c", size[0], size[1], r)
-			}
+		if !ringShown(m) {
+			t.Errorf("at %dx%d the main page should show the ring of letter tiles", size[0], size[1])
 		}
 		// The longest previous-word line, a long input and an answer file
 		// error all at once.
@@ -430,6 +428,41 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m.Update(keyPress("x"))
 		m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
 		checkFits(t, m, "confirmation page")
+	}
+}
+
+// ringShown reports whether every line of the small or the big ring appears
+// in the view.
+func ringShown(m *Model) bool {
+	view := m.View()
+	for _, big := range []bool{false, true} {
+		shown := true
+		for _, line := range strings.Split(m.ring(big), "\n") {
+			if !strings.Contains(view, line) {
+				shown = false
+			}
+		}
+		if shown {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRingOrder(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	for _, big := range []bool{false, true} {
+		// Keep only the letters, dropping the big tiles' borders.
+		got := strings.Map(func(r rune) rune {
+			if r >= 'A' && r <= 'Z' {
+				return r
+			}
+			return -1
+		}, m.ring(big))
+		if got != "TABLEXYZIO" {
+			t.Errorf("ring(%v) reads %q, want the letters in order", big, got)
+		}
 	}
 }
 
@@ -503,6 +536,10 @@ func TestLongAnswerErrorStillFits(t *testing.T) {
 	resize(m, minWidth, minHeight)
 	m.answerErr = errors.New(strings.Repeat("a very long error ", 100))
 	checkFits(t, m, "main page with a long error")
+	// The error is cut, not the game.
+	if !ringShown(m) || !strings.Contains(m.View(), "Words found") {
+		t.Error("a long error should not push the letters or the stats out of the pane")
+	}
 }
 
 func TestCentreKeepsABlockAligned(t *testing.T) {
