@@ -2,12 +2,9 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/progress"
-	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 	"github.com/oalders/terminal-time/internal/dictionary"
@@ -53,8 +50,6 @@ type Model struct {
 	game       *game.Game
 	input      string
 	last       *game.Result
-	history    table.Model
-	progress   progress.Model
 	confirm    *huh.Confirm
 	footer     help.Model
 	// The window size, from the latest tea.WindowSizeMsg.
@@ -71,8 +66,6 @@ func New(load Loader, answerFile string) *Model {
 		page:       splashPage,
 		width:      defaultWidth,
 		height:     defaultHeight,
-		history:    newHistoryTable(),
-		progress:   progress.New(progress.WithGradient("#7D56F4", "#3FB9A0")),
 		footer:     newFooter(),
 	}
 	m.resize()
@@ -100,10 +93,6 @@ func (m *Model) startRound(letters []rune) {
 	m.last = nil
 	m.confirm = nil
 	m.page = mainPage
-	// A fresh table, so the cursor from the last round doesn't carry over.
-	m.history = newHistoryTable()
-	m.resize()
-	m.refreshHistory()
 
 	// A failure to write the answer file must not stop the game. Printing
 	// while the TUI owns the screen would corrupt it, so the main view shows
@@ -176,7 +165,6 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 		if result.Outcome != game.TooShort {
 			m.input = ""
 		}
-		m.refreshHistory()
 	case keyBackspace:
 		if len(m.input) > 0 {
 			m.input = m.input[:len(m.input)-1]
@@ -202,28 +190,5 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 				m.input += s
 			}
 		}
-	}
-}
-
-// refreshHistory rebuilds the found-words table and puts the cursor on the
-// latest word.
-func (m *Model) refreshHistory() {
-	found := m.game.Found()
-	rows := make([]table.Row, 0, len(found))
-	cursor := -1
-	for i, word := range found {
-		label := word
-		if m.game.IsPangram(word) {
-			label = pangramMark + word
-		}
-		rows = append(rows, table.Row{label, fmt.Sprint(m.game.Points(word))})
-		if m.last != nil && word == m.last.Word {
-			cursor = i
-		}
-	}
-	// SetCursor clamps to the current rows, so the rows must be set first.
-	m.history.SetRows(rows)
-	if cursor >= 0 {
-		m.history.SetCursor(cursor)
 	}
 }

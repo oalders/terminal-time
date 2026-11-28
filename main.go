@@ -11,9 +11,17 @@ import (
 	"github.com/oalders/terminal-time/internal/ui"
 )
 
+// usageExit is the exit status for a bad flag, as the flag package uses.
+const usageExit = 2
+
 func main() {
 	answerFile := flag.String("answers", "", "write each round's possible words to `file`, overwriting it (spoilers)")
+	theme := flag.String("theme", ui.ThemeAuto, "colour `theme`: auto, dark or light")
 	flag.Parse()
+	if err := ui.ApplyTheme(*theme); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(usageExit)
+	}
 
 	m := ui.New(dictionary.Load, *answerFile)
 	_, err := tea.NewProgram(m).Run()
