@@ -42,6 +42,8 @@ const (
 	// NotAWord means the word isn't in the dictionary or can't be made from
 	// the letters.
 	NotAWord
+	// TooShort means the word has fewer than MinWordLength letters.
+	TooShort
 )
 
 // Result reports the outcome of a submitted word.
@@ -115,8 +117,12 @@ func (g *Game) CanForm(word string) bool {
 	return true
 }
 
-// Submit plays a word. A word scores once; playing it again scores nothing.
+// Submit plays a word and reports its Outcome. A word scores once; playing it
+// again scores nothing.
 func (g *Game) Submit(word string) Result {
+	if len(word) < MinWordLength {
+		return Result{Word: word, Outcome: TooShort}
+	}
 	if _, ok := g.found[word]; ok {
 		return Result{Word: word, Outcome: AlreadyFound}
 	}

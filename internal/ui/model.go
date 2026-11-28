@@ -142,12 +142,16 @@ func (m *Model) updateConfirmation(key tea.KeyMsg) {
 func (m *Model) updateMain(key tea.KeyMsg) {
 	switch key.String() {
 	case "enter":
-		if len(m.input) >= game.MinWordLength {
-			result := m.game.Submit(m.input)
-			m.last = &result
-			m.input = ""
-			m.refreshHistory()
+		if m.input == "" {
+			break
 		}
+		result := m.game.Submit(m.input)
+		m.last = &result
+		// Keep a word that is too short, so the player can extend it.
+		if result.Outcome != game.TooShort {
+			m.input = ""
+		}
+		m.refreshHistory()
 	case "backspace":
 		if len(m.input) > 0 {
 			m.input = m.input[:len(m.input)-1]

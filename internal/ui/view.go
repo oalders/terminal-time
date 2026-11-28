@@ -74,6 +74,14 @@ var reactions = map[game.Outcome]string{
 	game.Accepted:     `\o/`,
 	game.AlreadyFound: "(╯°□°）╯︵ ┻━┻",
 	game.NotAWord:     "(✖╭╮✖)",
+	game.TooShort:     "(・_・;)",
+}
+
+// reasons says why a word didn't score. Accepted has none.
+var reasons = map[game.Outcome]string{
+	game.AlreadyFound: "already found",
+	game.NotAWord:     "not in the word list",
+	game.TooShort:     fmt.Sprintf("too short, needs at least %d letters", game.MinWordLength),
 }
 
 func newHistoryTable() table.Model {
@@ -123,11 +131,6 @@ func (m *Model) mainView() string {
 		args[i] = string(r)
 	}
 
-	previousWord := ""
-	if m.last != nil {
-		previousWord = fmt.Sprintf("Previous word: %s (%d) %s", m.last.Word, m.last.Points, reactions[m.last.Outcome])
-	}
-
 	progressPercent := 0.0
 	if m.game.MaxScore() > 0 {
 		progressPercent = float64(m.game.Score()) / float64(m.game.MaxScore())
@@ -152,7 +155,7 @@ Press:
 `,
 		centerStyle.Render(fmt.Sprintf(lettersTemplate, args...)),
 		inputStyle.Render(m.input),
-		previousWord,
+		m.previousWord(),
 		m.game.FoundCount(), m.game.AnswerCount(),
 		m.game.Score(), m.game.MaxScore(),
 		m.progress.ViewAs(progressPercent),
@@ -162,6 +165,19 @@ Press:
 	}
 
 	return renderView(scoreboard, rightStyle.Render("\n"+m.history.View()))
+}
+
+// previousWord describes the last submitted word: its points, a reaction and,
+// if it didn't score, why not.
+func (m *Model) previousWord() string {
+	if m.last == nil {
+		return ""
+	}
+	s := fmt.Sprintf("Previous word: %s (%d) %s", m.last.Word, m.last.Points, reactions[m.last.Outcome])
+	if reason, ok := reasons[m.last.Outcome]; ok {
+		s += " " + reason
+	}
+	return s
 }
 
 // renderView joins two panes side by side, each at least minHeight lines

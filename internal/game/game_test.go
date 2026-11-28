@@ -59,6 +59,11 @@ func TestSubmit(t *testing.T) {
 	if r := g.Submit("zebra"); r.Outcome != NotAWord {
 		t.Errorf("zebra: %+v; want not a word", r)
 	}
+	for _, word := range []string{"tab", ""} {
+		if r := g.Submit(word); r.Outcome != TooShort || r.Points != 0 || g.Score() != 7 {
+			t.Errorf("%q: %+v, score %d; want too short", word, r, g.Score())
+		}
+	}
 	if !slices.Equal(g.Found(), []string{"table"}) || g.Points("table") != 7 {
 		t.Errorf("Found = %v, Points(table) = %d", g.Found(), g.Points("table"))
 	}
