@@ -1,0 +1,193 @@
+// Package game holds the rules and the state of one round, independent of
+// how it is displayed.
+package game
+
+import (
+	"math/rand/v2"
+	"slices"
+	"sort"
+
+	"github.com/oalders/terminal-time/internal/dictionary"
+)
+
+const (
+	// LetterCount is the number of letters dealt for a round.
+	LetterCount = 10
+	// MinWordLength is the shortest word that can be played.
+	MinWordLength = 4
+
+	lettersPerVowel = 3
+)
+
+// letterWeights holds Scrabble-style letter values used for scoring.
+//
+//nolint:mnd // A lookup table of letter values.
+var letterWeights = map[rune]int{
+	'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
+	'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
+	'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
+	'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
+	'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
+	'z': 10,
+}
+
+// Outcome describes what happened to a submitted word.
+type Outcome int
+
+const (
+	// Accepted means the word scored.
+	Accepted Outcome = iota
+	// AlreadyFound means the word was played earlier this round.
+	AlreadyFound
+	// NotAWord means the word isn't in the dictionary or can't be made from
+	// the letters.
+	NotAWord
+)
+
+// Result reports the outcome of a submitted word.
+type Result struct {
+	Word    string
+	Outcome Outcome
+	Points  int
+}
+
+// Game is one round: a set of letters and the words found so far.
+type Game struct {
+	letters   []rune
+	letterSet map[rune]struct{}
+	dict      dictionary.Dictionary
+	found     map[string]int
+	score     int
+	answers   []string
+	maxScore  int
+}
+
+// New starts a round with the given letters. It works out every answer the
+// dictionary allows for them, so the maximum score is known up front.
+func New(letters []rune, dict dictionary.Dictionary) *Game {
+	g := &Game{
+		letters:   slices.Clone(letters),
+		letterSet: make(map[rune]struct{}, len(letters)),
+		dict:      dict,
+		found:     make(map[string]int),
+	}
+	for _, r := range letters {
+		g.letterSet[r] = struct{}{}
+	}
+	for word := range dict {
+		if g.CanForm(word) {
+			g.answers = append(g.answers, word)
+			g.maxScore += Score(word)
+		}
+	}
+	sort.Strings(g.answers)
+	return g
+}
+
+// Letters returns the round's letters in their current order.
+func (g *Game) Letters() []rune { return slices.Clone(g.letters) }
+
+// HasLetter reports whether r is one of the round's letters.
+func (g *Game) HasLetter(r rune) bool {
+	_, ok := g.letterSet[r]
+	return ok
+}
+
+// Shuffle reorders the letters.
+func (g *Game) Shuffle() {
+	rand.Shuffle(len(g.letters), func(i, j int) {
+		g.letters[i], g.letters[j] = g.letters[j], g.letters[i]
+	})
+}
+
+// CanForm reports whether word is long enough and uses only the round's
+// letters. Letters can be reused within a word, as in Spelling Bee, so this
+// checks membership, not counts.
+func (g *Game) CanForm(word string) bool {
+	if len(word) < MinWordLength {
+		return false
+	}
+	for _, r := range word {
+		if !g.HasLetter(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// Submit plays a word. A word scores once; playing it again scores nothing.
+func (g *Game) Submit(word string) Result {
+	if _, ok := g.found[word]; ok {
+		return Result{Word: word, Outcome: AlreadyFound}
+	}
+	if !g.CanForm(word) || !g.dict.Contains(word) {
+		return Result{Word: word, Outcome: NotAWord}
+	}
+	points := Score(word)
+	g.found[word] = points
+	g.score += points
+	return Result{Word: word, Outcome: Accepted, Points: points}
+}
+
+// Found returns the words scored so far, sorted.
+func (g *Game) Found() []string {
+	words := make([]string, 0, len(g.found))
+	for w := range g.found {
+		words = append(words, w)
+	}
+	sort.Strings(words)
+	return words
+}
+
+// Points returns what a found word scored, or 0 if it hasn't been found.
+func (g *Game) Points(word string) int { return g.found[word] }
+
+// Score returns the round's total so far.
+func (g *Game) Score() int { return g.score }
+
+// MaxScore returns the total for finding every answer.
+func (g *Game) MaxScore() int { return g.maxScore }
+
+// Answers returns every word that can be made from the letters, sorted.
+func (g *Game) Answers() []string { return slices.Clone(g.answers) }
+
+// Score returns the sum of a word's letter values.
+func Score(word string) int {
+	total := 0
+	for _, r := range word {
+		total += letterWeights[r]
+	}
+	return total
+}
+
+// RandomLetters deals size distinct letters: about a third vowels, the rest
+// consonants, with q only when u is also dealt.
+func RandomLetters(size int) []rune {
+	vowels := []rune("aeiou")
+	consonants := []rune("bcdfghjklmnpqrstvwxyz")
+	numVowels := size / lettersPerVowel
+
+	letters := make([]rune, 0, size)
+	used := make(map[rune]bool)
+	for len(letters) < numVowels {
+		letter := vowels[rand.IntN(len(vowels))] //nolint:gosec // Not security sensitive.
+		if !used[letter] {
+			letters = append(letters, letter)
+			used[letter] = true
+		}
+	}
+	for len(letters) < size {
+		letter := consonants[rand.IntN(len(consonants))] //nolint:gosec // Not security sensitive.
+		if letter == 'q' && !used['u'] {
+			continue
+		}
+		if !used[letter] {
+			letters = append(letters, letter)
+			used[letter] = true
+		}
+	}
+	rand.Shuffle(len(letters), func(i, j int) {
+		letters[i], letters[j] = letters[j], letters[i]
+	})
+	return letters
+}

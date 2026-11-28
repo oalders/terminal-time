@@ -1,0 +1,178 @@
+// Package ui is the Bubble Tea front end for the game.
+package ui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/charmbracelet/bubbles/progress"
+	"github.com/charmbracelet/bubbles/table"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
+	"github.com/oalders/terminal-time/internal/dictionary"
+	"github.com/oalders/terminal-time/internal/game"
+)
+
+type page int
+
+const (
+	splashPage page = iota
+	mainPage
+	helpPage
+	confirmationPage
+)
+
+// Loader returns the dictionary to play with.
+type Loader func() (dictionary.Dictionary, error)
+
+// dictionaryLoadedMsg reports the result of loading the dictionary.
+type dictionaryLoadedMsg struct {
+	dict dictionary.Dictionary
+	err  error
+}
+
+// Model is the Bubble Tea model for the whole program.
+type Model struct {
+	load     Loader
+	dict     dictionary.Dictionary
+	err      error
+	page     page
+	game     *game.Game
+	input    string
+	last     *game.Result
+	history  table.Model
+	progress progress.Model
+	confirm  *huh.Confirm
+}
+
+// New returns a Model that starts on the splash page and loads its
+// dictionary with load.
+func New(load Loader) *Model {
+	return &Model{
+		load:     load,
+		page:     splashPage,
+		history:  newHistoryTable(),
+		progress: progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-progressBarMargin)),
+	}
+}
+
+// Err returns the error that made the program quit, if any.
+func (m *Model) Err() error { return m.err }
+
+// Init starts loading the dictionary.
+func (m *Model) Init() tea.Cmd {
+	return func() tea.Msg {
+		dict, err := m.load()
+		return dictionaryLoadedMsg{dict: dict, err: err}
+	}
+}
+
+// newRound deals new letters and clears everything from the last round.
+func (m *Model) newRound() { m.startRound(game.RandomLetters(game.LetterCount)) }
+
+// startRound starts a round with the given letters.
+func (m *Model) startRound(letters []rune) {
+	m.game = game.New(letters, m.dict)
+	m.input = ""
+	m.last = nil
+	m.confirm = nil
+	m.page = mainPage
+	m.refreshHistory()
+
+	// The word list is debug output only. A failure to write it must not
+	// affect the game, and printing while the TUI owns the screen would
+	// corrupt it, so the error is ignored.
+	_ = writeWordList(filepath.Join(os.TempDir(), "words.txt"), m.game.Answers())
+}
+
+// Update handles a message.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyMsg); ok && (key.String() == "ctrl+c" || key.String() == "ctrl+q") {
+		return m, tea.Quit
+	}
+	if msg, ok := msg.(dictionaryLoadedMsg); ok {
+		if msg.err != nil {
+			m.err = msg.err
+			return m, tea.Quit
+		}
+		m.dict = msg.dict
+		return m, nil
+	}
+
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return m, nil
+	}
+	switch m.page {
+	case confirmationPage:
+		m.updateConfirmation(key)
+	case helpPage:
+		m.page = mainPage
+	case splashPage:
+		// The letters can't be scored until the dictionary has loaded.
+		if m.dict != nil {
+			m.newRound()
+		}
+	case mainPage:
+		m.updateMain(key)
+	}
+	return m, nil
+}
+
+func (m *Model) updateConfirmation(key tea.KeyMsg) {
+	switch key.String() {
+	case "y", "Y":
+		m.newRound()
+	case "n", "N":
+		m.page = mainPage
+		m.confirm = nil
+	case "left", "right":
+		m.confirm.Update(key)
+	}
+}
+
+func (m *Model) updateMain(key tea.KeyMsg) {
+	switch key.String() {
+	case "enter":
+		if len(m.input) >= game.MinWordLength {
+			result := m.game.Submit(m.input)
+			m.last = &result
+			m.input = ""
+			m.refreshHistory()
+		}
+	case "backspace":
+		if len(m.input) > 0 {
+			m.input = m.input[:len(m.input)-1]
+		}
+	case "ctrl+n":
+		m.page = confirmationPage
+		m.confirm = huh.NewConfirm().
+			Title("Are you sure you want to start a new game? Your progress will be lost. (y/n)").
+			Affirmative("Yes").
+			Negative("No").
+			Value(new(bool))
+	case "ctrl+s":
+		m.game.Shuffle()
+	case "ctrl+h":
+		m.page = helpPage
+	default:
+		if s := key.String(); len(s) == 1 && m.game.HasLetter(rune(s[0])) {
+			m.input += s
+		}
+	}
+}
+
+// refreshHistory rebuilds the found-words table and puts the cursor on the
+// latest word.
+func (m *Model) refreshHistory() {
+	found := m.game.Found()
+	rows := make([]table.Row, 0, len(found))
+	for i, word := range found {
+		rows = append(rows, table.Row{word, fmt.Sprint(m.game.Points(word))})
+		if m.last != nil && word == m.last.Word {
+			m.history.SetCursor(i)
+		}
+	}
+	m.history.SetRows(rows)
+}
