@@ -160,7 +160,7 @@ func TestRejectedWordReactions(t *testing.T) {
 		word         string
 		head, reason string
 	}{
-		{"table", `Previous word: table (7) \o/`, ""},
+		{"table", `Previous word: table (7) \o/`, "rank up! Root of All Time"},
 		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻", "already found"},
 		{"bleat", "Previous word: bleat (0) (✖╭╮✖)", "not in the word list"},
 	}
@@ -204,19 +204,24 @@ func TestTooShortKeepsInput(t *testing.T) {
 }
 
 // checkPreviousWord checks the whole previous word description, so that a
-// reason can't be missing or added where it shouldn't be, and that the view
-// shows it. wantReason is "" for a word that scored.
-func checkPreviousWord(t *testing.T, m *Model, wantHead, wantReason string) {
+// note can't be missing or added where it shouldn't be, and that the view
+// shows it. wantNotes are the reason a word didn't score, or what a scoring
+// word celebrates, if anything.
+func checkPreviousWord(t *testing.T, m *Model, wantHead string, wantNotes ...string) {
 	t.Helper()
-	if head, reason := m.previousWordParts(); head != wantHead || reason != wantReason {
-		t.Errorf("previous word = %q, %q; want %q, %q", head, reason, wantHead, wantReason)
+	head, notes := m.previousWordParts()
+	texts := make([]string, len(notes))
+	for i, n := range notes {
+		texts[i] = n.text
+	}
+	if head != wantHead || !slices.Equal(texts, wantNotes) {
+		t.Errorf("previous word = %q, %q; want %q, %q", head, texts, wantHead, wantNotes)
 	}
 	view := m.View()
-	if !strings.Contains(view, wantHead) {
-		t.Errorf("view should contain %q", wantHead)
-	}
-	if wantReason != "" && !strings.Contains(view, wantReason) {
-		t.Errorf("view should contain %q", wantReason)
+	for _, s := range append([]string{wantHead}, wantNotes...) {
+		if !strings.Contains(view, s) {
+			t.Errorf("view should contain %q", s)
+		}
 	}
 }
 
@@ -568,14 +573,14 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 	typeWord(m, "smearing")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "")
+	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "rank up! Pipe Fitter")
 	if strings.Contains(m.View(), "PANGRAM") {
 		t.Error("an ordinary word should not be celebrated as a pangram")
 	}
 
 	typeWord(m, "nightmares")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★")
+	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★", "rank up! Root of All Time")
 	if !strings.Contains(m.View(), "Pangrams: 1 / 1") {
 		t.Error("view should count the found pangram")
 	}
@@ -621,5 +626,46 @@ func TestHelpMentionsPangramBonus(t *testing.T) {
 	want := fmt.Sprintf("A pangram uses all %d letters and scores %d bonus points.", game.LetterCount, game.PangramBonus)
 	if !strings.Contains(m.View(), want) {
 		t.Error("help should explain the pangram bonus")
+	}
+}
+
+func TestRankIsShown(t *testing.T) {
+	t.Parallel()
+	// MaxScore is 4 + 4 + 31 + 35 = 74.
+	m := newTestModel(t, "tablexyzio", "tile", "toil", "zizz", "zizzy")
+	ladder := game.Ranks()
+	view := m.View()
+	if !strings.Contains(view, "Rank: "+ladder[0].Name) || !strings.Contains(view, "Next: "+ladder[1].Name+" in 4") {
+		t.Errorf("view should show the first rank and the 4 points to the next")
+	}
+
+	typeWord(m, "tile")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, `Previous word: tile (4) \o/`, "rank up! "+ladder[1].Name)
+
+	// 8 points is one short of the next rank, so no rank up.
+	typeWord(m, "toil")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, `Previous word: toil (4) \o/`)
+	if view := m.View(); strings.Contains(view, "rank up!") || !strings.Contains(view, "Next: "+ladder[2].Name+" in 1") {
+		t.Error("view should say the next rank is 1 point away, without a rank up")
+	}
+
+	for _, w := range []string{"zizz", "zizzy"} {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+	}
+	top := ladder[len(ladder)-1].Name
+	if view := m.View(); !strings.Contains(view, "Rank: "+top) || strings.Contains(view, "Next:") {
+		t.Errorf("with every point scored the view should show %q and no next rank", top)
+	}
+}
+
+func TestRankWithNothingToScore(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	view := m.View()
+	if !strings.Contains(view, "Rank: "+game.Ranks()[0].Name) || strings.Contains(view, "Next:") {
+		t.Error("a round with nothing to score should show the first rank and no next rank")
 	}
 }
