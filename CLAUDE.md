@@ -30,6 +30,8 @@ Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` buil
 
 `.golangci.yml` uses the golangci-lint v2 config format. Its `gci` formatter wants this module's imports in the same group as third-party ones; `precious tidy --all` fixes the order.
 
+CI (`.github/workflows/ci.yml`) runs golangci-lint, `dev/bin/check-go-mod.sh` and `go test -race ./...`. Actions are pinned to commit SHAs with the tag in a comment; keep it that way when you bump them.
+
 `dev/bin/check-go-mod.sh` fails if `go mod tidy` would change `go.mod` or `go.sum`. Run `go mod tidy` after you change imports.
 
 ## Architecture
