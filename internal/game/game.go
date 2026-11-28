@@ -151,6 +151,12 @@ func (g *Game) MaxScore() int { return g.maxScore }
 // Answers returns every word that can be made from the letters, sorted.
 func (g *Game) Answers() []string { return slices.Clone(g.answers) }
 
+// FoundCount returns how many words have been scored.
+func (g *Game) FoundCount() int { return len(g.found) }
+
+// AnswerCount returns how many words can be made from the letters.
+func (g *Game) AnswerCount() int { return len(g.answers) }
+
 // Score returns the sum of a word's letter values.
 func Score(word string) int {
 	total := 0

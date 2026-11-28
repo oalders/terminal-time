@@ -78,6 +78,8 @@ func (m *Model) startRound(letters []rune) {
 	m.last = nil
 	m.confirm = nil
 	m.page = mainPage
+	// A fresh table, so the cursor from the last round doesn't carry over.
+	m.history = newHistoryTable()
 	m.refreshHistory()
 
 	// The word list is debug output only. A failure to write it must not
@@ -168,11 +170,16 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 func (m *Model) refreshHistory() {
 	found := m.game.Found()
 	rows := make([]table.Row, 0, len(found))
+	cursor := -1
 	for i, word := range found {
 		rows = append(rows, table.Row{word, fmt.Sprint(m.game.Points(word))})
 		if m.last != nil && word == m.last.Word {
-			m.history.SetCursor(i)
+			cursor = i
 		}
 	}
+	// SetCursor clamps to the current rows, so the rows must be set first.
 	m.history.SetRows(rows)
+	if cursor >= 0 {
+		m.history.SetCursor(cursor)
+	}
 }

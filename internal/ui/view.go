@@ -153,7 +153,7 @@ Press:
 		centerStyle.Render(fmt.Sprintf(lettersTemplate, args...)),
 		inputStyle.Render(m.input),
 		previousWord,
-		len(m.game.Found()), len(m.game.Answers()),
+		m.game.FoundCount(), m.game.AnswerCount(),
 		m.game.Score(), m.game.MaxScore(),
 		m.progress.ViewAs(progressPercent),
 	)
