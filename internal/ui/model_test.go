@@ -163,19 +163,55 @@ func TestRejectedWordReactions(t *testing.T) {
 		word string
 		want string
 	}{
-		{"table", "Previous word: table (7) " + reactions[game.Accepted]},
-		{"table", "Previous word: table (0) " + reactions[game.AlreadyFound]},
-		{"bleat", "Previous word: bleat (0) " + reactions[game.NotAWord]},
+		{"table", `Previous word: table (7) \o/`},
+		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻ already found"},
+		{"bleat", "Previous word: bleat (0) (✖╭╮✖) not in the word list"},
 	}
 	for _, tc := range tests {
 		typeWord(m, tc.word)
 		m.Update(keyPress("enter"))
-		if !strings.Contains(m.View(), tc.want) {
-			t.Errorf("after %q, view should contain %q", tc.word, tc.want)
+		checkPreviousWord(t, m, tc.want)
+		if m.input != "" {
+			t.Errorf("after %q, input = %q, want it cleared", tc.word, m.input)
 		}
 	}
 	if rows := m.history.Rows(); len(rows) != 1 {
 		t.Errorf("history rows = %v, want only table", rows)
+	}
+}
+
+func TestTooShortKeepsInput(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	m.Update(keyPress("enter"))
+	if m.last != nil {
+		t.Errorf("enter with no input should do nothing, got %+v", m.last)
+	}
+
+	typeWord(m, "tab")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;) too short, needs 4+ letters")
+	if m.input != "tab" {
+		t.Fatalf("input = %q, want a too-short word kept so it can be extended", m.input)
+	}
+
+	typeWord(m, "le")
+	m.Update(keyPress("enter"))
+	if m.input != "" || m.game.Points("table") != 7 {
+		t.Errorf("input = %q, found = %v; want the extended word to score", m.input, m.game.Found())
+	}
+}
+
+// checkPreviousWord checks the whole previous word line, so that a reason
+// can't be missing or added where it shouldn't be, and that the view shows it.
+func checkPreviousWord(t *testing.T, m *Model, want string) {
+	t.Helper()
+	if got := m.previousWord(); got != want {
+		t.Errorf("previous word = %q, want %q", got, want)
+	}
+	if !strings.Contains(m.View(), want) {
+		t.Errorf("view should contain %q", want)
 	}
 }
 
