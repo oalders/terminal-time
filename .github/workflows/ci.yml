@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Let every push to main finish, so each merged commit gets a result.
+  # A push to main never cancels a run already in progress.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
