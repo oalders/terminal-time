@@ -15,6 +15,9 @@ const (
 	LetterCount = 10
 	// MinWordLength is the shortest word that can be played.
 	MinWordLength = 4
+	// PangramBonus is added to the score of a pangram, a word that uses every
+	// one of the round's letters at least once.
+	PangramBonus = 10
 
 	lettersPerVowel = 3
 )
@@ -50,7 +53,10 @@ const (
 type Result struct {
 	Word    string
 	Outcome Outcome
-	Points  int
+	// Points includes PangramBonus for a pangram.
+	Points int
+	// Pangram is set when an Accepted word uses every letter.
+	Pangram bool
 }
 
 // Game is one round: a set of letters and the words found so far.
@@ -61,6 +67,7 @@ type Game struct {
 	found     map[string]int
 	score     int
 	answers   []string
+	pangrams  int
 	maxScore  int
 }
 
@@ -79,7 +86,10 @@ func New(letters []rune, dict dictionary.Dictionary) *Game {
 	for word := range dict {
 		if g.CanForm(word) {
 			g.answers = append(g.answers, word)
-			g.maxScore += Score(word)
+			g.maxScore += g.WordScore(word)
+			if g.IsPangram(word) {
+				g.pangrams++
+			}
 		}
 	}
 	sort.Strings(g.answers)
@@ -129,10 +139,47 @@ func (g *Game) Submit(word string) Result {
 	if !g.CanForm(word) || !g.dict.Contains(word) {
 		return Result{Word: word, Outcome: NotAWord}
 	}
-	points := Score(word)
+	points := g.WordScore(word)
 	g.found[word] = points
 	g.score += points
-	return Result{Word: word, Outcome: Accepted, Points: points}
+	return Result{Word: word, Outcome: Accepted, Points: points, Pangram: g.IsPangram(word)}
+}
+
+// IsPangram reports whether word can be formed and uses every one of the
+// round's letters at least once. With reuse allowed, that is set coverage.
+func (g *Game) IsPangram(word string) bool {
+	if !g.CanForm(word) {
+		return false
+	}
+	seen := make(map[rune]struct{}, len(g.letterSet))
+	for _, r := range word {
+		seen[r] = struct{}{}
+	}
+	return len(seen) == len(g.letterSet)
+}
+
+// WordScore is what word scores in this round: its letter values, plus
+// PangramBonus if it is a pangram. It doesn't check the dictionary.
+func (g *Game) WordScore(word string) int {
+	points := Score(word)
+	if g.IsPangram(word) {
+		points += PangramBonus
+	}
+	return points
+}
+
+// PangramCount returns how many answers are pangrams. It can be 0.
+func (g *Game) PangramCount() int { return g.pangrams }
+
+// FoundPangramCount returns how many pangrams have been scored.
+func (g *Game) FoundPangramCount() int {
+	n := 0
+	for w := range g.found {
+		if g.IsPangram(w) {
+			n++
+		}
+	}
+	return n
 }
 
 // Found returns the words scored so far, sorted.

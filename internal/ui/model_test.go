@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/oalders/terminal-time/internal/dictionary"
@@ -554,5 +555,60 @@ func TestCentreKeepsABlockAligned(t *testing.T) {
 	if len(lines) != 2 || strings.Index(lines[0], "a") <= 0 ||
 		strings.Index(lines[0], "a") != strings.Index(lines[1], "a") {
 		t.Errorf("centred block = %q, want its lines aligned", lines)
+	}
+}
+
+func TestPangramIsCelebrated(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "nightmares", "nightmares", "smearing")
+	if !strings.Contains(m.View(), "Pangrams: 0 / 1") {
+		t.Error("view should count the round's pangrams")
+	}
+
+	typeWord(m, "smearing")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "")
+	if strings.Contains(m.View(), "PANGRAM") {
+		t.Error("an ordinary word should not be celebrated as a pangram")
+	}
+
+	typeWord(m, "nightmares")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★")
+	if !strings.Contains(m.View(), "Pangrams: 1 / 1") {
+		t.Error("view should count the found pangram")
+	}
+	want := []table.Row{{"★ nightmares", "26"}, {"smearing", "11"}}
+	if rows := m.history.Rows(); !slices.EqualFunc(rows, want, slices.Equal) {
+		t.Errorf("history rows = %v, want %v with the pangram marked", rows, want)
+	}
+	if m.history.Cursor() != 0 {
+		t.Errorf("cursor = %d, want it on the marked pangram", m.history.Cursor())
+	}
+
+	resize(m, minWidth, minHeight)
+	checkFits(t, m, "main page after a pangram")
+	if !strings.Contains(m.View(), "PANGRAM") || !ringShown(m) {
+		t.Error("a small window should still show the pangram banner and the letters")
+	}
+}
+
+func TestRoundWithoutPangrams(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	view := m.View()
+	if strings.Contains(view, "Pangrams") || strings.Contains(view, "★") {
+		t.Error("a round with no pangram should not mention pangrams")
+	}
+}
+
+func TestHelpMentionsPangramBonus(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	if !strings.Contains(m.View(), "A pangram uses all 10 letters and scores 10 bonus points.") {
+		t.Error("help should explain the pangram bonus")
 	}
 }

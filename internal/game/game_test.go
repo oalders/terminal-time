@@ -112,3 +112,61 @@ func TestRandomLetters(t *testing.T) {
 		}
 	}
 }
+
+func TestPangram(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("nightmares"), dictionary.New("nightmares", "nightmare", "smearing"))
+
+	tests := []struct {
+		word string
+		want bool
+	}{
+		{"nightmares", true},
+		{"nightmarishes", true}, // letters can be reused
+		{"nightmare", false},    // no s
+		{"smearing", false},
+		{"nightmaresx", false}, // x isn't one of the letters
+		{"", false},
+	}
+	for _, tc := range tests {
+		if got := g.IsPangram(tc.word); got != tc.want {
+			t.Errorf("IsPangram(%q) = %v, want %v", tc.word, got, tc.want)
+		}
+	}
+
+	if g.PangramCount() != 1 {
+		t.Errorf("PangramCount = %d, want 1", g.PangramCount())
+	}
+	want := Score("nightmares") + PangramBonus + Score("nightmare") + Score("smearing")
+	if g.MaxScore() != want {
+		t.Errorf("MaxScore = %d, want %d with the pangram bonus", g.MaxScore(), want)
+	}
+
+	if r := g.Submit("smearing"); r.Pangram || r.Points != Score("smearing") {
+		t.Errorf("smearing: %+v, want a plain word", r)
+	}
+	if g.FoundPangramCount() != 0 {
+		t.Errorf("FoundPangramCount = %d before the pangram, want 0", g.FoundPangramCount())
+	}
+	r := g.Submit("nightmares")
+	if !r.Pangram || r.Outcome != Accepted || r.Points != Score("nightmares")+PangramBonus {
+		t.Errorf("nightmares: %+v, want a pangram with the bonus", r)
+	}
+	if g.Points("nightmares") != r.Points || g.Score() != Score("smearing")+r.Points {
+		t.Errorf("Points = %d, Score = %d; want the bonus counted", g.Points("nightmares"), g.Score())
+	}
+	if g.FoundPangramCount() != 1 {
+		t.Errorf("FoundPangramCount = %d, want 1", g.FoundPangramCount())
+	}
+	if r := g.Submit("nightmares"); r.Pangram || r.Points != 0 {
+		t.Errorf("repeat: %+v, a repeat earns no bonus", r)
+	}
+}
+
+func TestNoPangrams(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New("table"))
+	if g.PangramCount() != 0 || g.FoundPangramCount() != 0 || g.MaxScore() != Score("table") {
+		t.Errorf("PangramCount = %d, MaxScore = %d; want no pangrams and no bonus", g.PangramCount(), g.MaxScore())
+	}
+}

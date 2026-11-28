@@ -212,7 +212,11 @@ func (m *Model) refreshHistory() {
 	rows := make([]table.Row, 0, len(found))
 	cursor := -1
 	for i, word := range found {
-		rows = append(rows, table.Row{word, fmt.Sprint(m.game.Points(word))})
+		label := word
+		if m.game.IsPangram(word) {
+			label = pangramMark + word
+		}
+		rows = append(rows, table.Row{label, fmt.Sprint(m.game.Points(word))})
 		if m.last != nil && word == m.last.Word {
 			cursor = i
 		}

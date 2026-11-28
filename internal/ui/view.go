@@ -14,7 +14,8 @@ import (
 const (
 	helpTemplate = `Make English words from %d random letters.
 Each word needs at least %d letters.
-A letter can be used more than once.`
+A letter can be used more than once.
+A pangram uses all %d letters and scores %d bonus points.`
 	splashTemplate = `▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
   █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
   █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
@@ -88,6 +89,7 @@ var (
 	goodStyle      = lipgloss.NewStyle().Bold(true).Foreground(good)
 	badStyle       = lipgloss.NewStyle().Bold(true).Foreground(bad)
 	reasonStyle    = lipgloss.NewStyle().Italic(true).Foreground(warn)
+	pangramStyle   = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
 	errorStyle     = lipgloss.NewStyle().Foreground(bad)
 	cursorStyle    = lipgloss.NewStyle().Foreground(accent)
 	smallTileStyle = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
@@ -106,6 +108,13 @@ var reactions = map[game.Outcome]string{
 	game.NotAWord:     "(✖╭╮✖)",
 	game.TooShort:     "(・_・;)",
 }
+
+// pangramBanner celebrates a pangram below the previous word.
+var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
+
+// pangramMark precedes a pangram in the found-words table. It goes first so
+// that the table cutting a long word short never hides it.
+const pangramMark = "★ "
 
 // reasons says why a word didn't score. Accepted has none.
 var reasons = map[game.Outcome]string{
@@ -234,7 +243,7 @@ func (m *Model) helpText() string {
 	for i, k := range keyList {
 		lines[i] = keyStyle.Render(k[0]) + k[1]
 	}
-	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength) +
+	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength, game.LetterCount, game.PangramBonus) +
 		"\n\n" + block(strings.Join(lines, "\n"))
 }
 
@@ -335,8 +344,7 @@ func (m *Model) scoreboard(l mainLayout) string {
 	sections := []string{
 		m.ring(l.bigTiles),
 		m.inputBox() + "\n" + m.styledPreviousWord(),
-		block(stat("Words found", m.game.FoundCount(), m.game.AnswerCount()) + "\n" +
-			stat("Total score", m.game.Score(), m.game.MaxScore())),
+		block(m.stats()),
 		m.progress.ViewAs(progressPercent),
 	}
 	if m.answerErr != nil {
@@ -348,6 +356,19 @@ func (m *Model) scoreboard(l mainLayout) string {
 		sep = "\n\n"
 	}
 	return strings.Join(sections, sep)
+}
+
+// stats lists the round's counts. Most rounds have no pangram, so the
+// pangram count is left out of those.
+func (m *Model) stats() string {
+	lines := []string{
+		stat("Words found", m.game.FoundCount(), m.game.AnswerCount()),
+		stat("Total score", m.game.Score(), m.game.MaxScore()),
+	}
+	if m.game.PangramCount() > 0 {
+		lines = append(lines, stat("Pangrams", m.game.FoundPangramCount(), m.game.PangramCount()))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func stat(label string, n, of int) string {
@@ -400,24 +421,32 @@ func (m *Model) inputBox() string {
 }
 
 // styledPreviousWord describes the last submitted word: in green if it
-// scored, and in red with the reason it didn't in yellow below it.
+// scored, with a banner below it for a pangram, and in red with the reason it
+// didn't score in yellow below it.
 func (m *Model) styledPreviousWord() string {
 	if m.last == nil {
 		return ""
 	}
-	head, reason := m.previousWordParts()
-	if m.last.Outcome == game.Accepted {
+	head, note := m.previousWordParts()
+	switch {
+	case m.last.Pangram:
+		return goodStyle.Render(head) + "\n" + pangramStyle.Render(note)
+	case m.last.Outcome == game.Accepted:
 		return goodStyle.Render(head)
 	}
-	return badStyle.Render(head) + "\n" + reasonStyle.Render(reason)
+	return badStyle.Render(head) + "\n" + reasonStyle.Render(note)
 }
 
 // previousWordParts returns the last submitted word with its points and
-// reaction, and the reason it didn't score, if any.
+// reaction, and a note: the pangram banner, the reason it didn't score, or
+// nothing.
 func (m *Model) previousWordParts() (string, string) {
 	if m.last == nil {
 		return "", ""
 	}
 	head := fmt.Sprintf("Previous word: %s (%d) %s", m.last.Word, m.last.Points, reactions[m.last.Outcome])
+	if m.last.Pangram {
+		return head, pangramBanner
+	}
 	return head, reasons[m.last.Outcome]
 }
