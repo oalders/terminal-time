@@ -1,0 +1,109 @@
+package game
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/oalders/terminal-time/internal/dictionary"
+)
+
+func TestCanForm(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("abelt"), dictionary.New())
+
+	tests := []struct {
+		word string
+		want bool
+	}{
+		{"table", true},
+		{"babble", true}, // letters can be reused
+		{"bat", false},   // shorter than MinWordLength
+		{"tables", false},
+		{"", false},
+	}
+	for _, tc := range tests {
+		if got := g.CanForm(tc.word); got != tc.want {
+			t.Errorf("CanForm(%q) = %v, want %v", tc.word, got, tc.want)
+		}
+	}
+}
+
+func TestNewFindsAnswers(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New("table", "babble", "bat", "zebra"))
+
+	// zebra needs an r and bat is too short.
+	if want := []string{"babble", "table"}; !slices.Equal(g.Answers(), want) {
+		t.Errorf("Answers = %v, want %v", g.Answers(), want)
+	}
+	if want := Score("table") + Score("babble"); g.MaxScore() != want {
+		t.Errorf("MaxScore = %d, want %d", g.MaxScore(), want)
+	}
+}
+
+func TestSubmit(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New("table", "zebra"))
+
+	if r := g.Submit("table"); r.Outcome != Accepted || r.Points != 7 || g.Score() != 7 {
+		t.Errorf("table: %+v, score %d; want accepted for 7", r, g.Score())
+	}
+	if r := g.Submit("table"); r.Outcome != AlreadyFound || r.Points != 0 || g.Score() != 7 {
+		t.Errorf("repeat: %+v, score %d; want already found for 0", r, g.Score())
+	}
+	if r := g.Submit("bleat"); r.Outcome != NotAWord || g.Score() != 7 {
+		t.Errorf("bleat: %+v, score %d; want not a word", r, g.Score())
+	}
+	// zebra is in the dictionary but needs an r.
+	if r := g.Submit("zebra"); r.Outcome != NotAWord {
+		t.Errorf("zebra: %+v; want not a word", r)
+	}
+	if !slices.Equal(g.Found(), []string{"table"}) || g.Points("table") != 7 {
+		t.Errorf("Found = %v, Points(table) = %d", g.Found(), g.Points("table"))
+	}
+}
+
+func TestShuffleKeepsLetters(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New())
+	g.Shuffle()
+	if got := slices.Sorted(slices.Values(g.Letters())); string(got) != "abeilotxyz" {
+		t.Errorf("letters after shuffle = %q", string(got))
+	}
+}
+
+func TestScore(t *testing.T) {
+	t.Parallel()
+	if got := Score("quiz"); got != 10+1+1+10 {
+		t.Errorf("Score(quiz) = %d, want 22", got)
+	}
+}
+
+func TestRandomLetters(t *testing.T) {
+	t.Parallel()
+	for range 500 {
+		letters := RandomLetters(LetterCount)
+		if len(letters) != LetterCount {
+			t.Fatalf("got %d letters, want %d", len(letters), LetterCount)
+		}
+
+		seen := make(map[rune]bool)
+		vowels := 0
+		for _, r := range letters {
+			if seen[r] {
+				t.Fatalf("letter %q repeated in %q", r, string(letters))
+			}
+			seen[r] = true
+			if strings.ContainsRune("aeiou", r) {
+				vowels++
+			}
+		}
+		if want := LetterCount / lettersPerVowel; vowels != want {
+			t.Fatalf("got %d vowels in %q, want %d", vowels, string(letters), want)
+		}
+		if seen['q'] && !seen['u'] {
+			t.Fatalf("got q without u in %q", string(letters))
+		}
+	}
+}

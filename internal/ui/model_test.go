@@ -1,0 +1,249 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/oalders/terminal-time/internal/dictionary"
+	"github.com/oalders/terminal-time/internal/game"
+)
+
+// newTestModel returns a model on the main page with a fixed set of letters
+// and a small dictionary, so that tests don't depend on randomness or on the
+// system dictionary.
+func newTestModel(t *testing.T, letters string, words ...string) *Model {
+	t.Helper()
+	m := New(nil)
+	m.dict = dictionary.New(words...)
+	m.startRound([]rune(letters))
+	return m
+}
+
+func keyPress(s string) tea.KeyMsg {
+	switch s {
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "backspace":
+		return tea.KeyMsg{Type: tea.KeyBackspace}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func typeWord(m *Model, word string) {
+	for _, r := range word {
+		m.Update(keyPress(string(r)))
+	}
+}
+
+func TestSplashWaitsForDictionary(t *testing.T) {
+	t.Parallel()
+	m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil })
+
+	// A key press before the dictionary loads must not start a round.
+	m.Update(keyPress("a"))
+	if m.page != splashPage {
+		t.Fatalf("page = %d, want the splash page while the dictionary is loading", m.page)
+	}
+	if !strings.Contains(m.View(), "Loading dictionary") {
+		t.Error("splash page should say the dictionary is loading")
+	}
+
+	m.Update(m.Init()())
+	if !strings.Contains(m.View(), "Press any letter key to begin") {
+		t.Error("splash page should prompt for a key once the dictionary has loaded")
+	}
+
+	m.Update(keyPress("a"))
+	if m.page != mainPage {
+		t.Fatalf("page = %d, want the main page after a key press", m.page)
+	}
+	if got := len(m.game.Letters()); got != game.LetterCount {
+		t.Errorf("got %d letters, want %d", got, game.LetterCount)
+	}
+}
+
+func TestDictionaryLoadErrorQuits(t *testing.T) {
+	t.Parallel()
+	m := New(nil)
+	loadErr := errors.New("no dictionary")
+
+	_, cmd := m.Update(dictionaryLoadedMsg{err: loadErr})
+	if !errors.Is(m.Err(), loadErr) {
+		t.Errorf("Err() = %v, want %v", m.Err(), loadErr)
+	}
+	if cmd == nil {
+		t.Fatal("expected a quit command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("expected the command to quit the program")
+	}
+}
+
+func TestTypingAndSubmitting(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	typeWord(m, "tabqle") // q isn't one of the letters, so it's dropped
+	if m.input != "table" {
+		t.Fatalf("input = %q, want %q", m.input, "table")
+	}
+
+	m.Update(keyPress("backspace"))
+	if m.input != "tabl" {
+		t.Fatalf("input after backspace = %q, want %q", m.input, "tabl")
+	}
+	typeWord(m, "e")
+	m.Update(keyPress("enter"))
+	if m.input != "" || m.game.Points("table") != 7 {
+		t.Errorf("input = %q, found = %v; want table to be scored", m.input, m.game.Found())
+	}
+	if rows := m.history.Rows(); len(rows) != 1 || rows[0][0] != "table" || rows[0][1] != "7" {
+		t.Errorf("history rows = %v, want [[table 7]]", rows)
+	}
+	view := m.View()
+	if !strings.Contains(view, `Previous word: table (7) \o/`) {
+		t.Error("view should show the scored word and its reaction")
+	}
+
+	typeWord(m, "tab")
+	m.Update(keyPress("enter"))
+	if m.input != "tab" || len(m.game.Found()) != 1 {
+		t.Errorf("a word shorter than %d letters should not be submitted", game.MinWordLength)
+	}
+}
+
+func TestViewWithNoAnswers(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	view := m.View()
+	if !strings.Contains(view, "Total score: 0 / 0") {
+		t.Error("view should render when no word can be made")
+	}
+	// With no possible score the bar must render empty, not as NaN.
+	if !strings.Contains(view, m.progress.ViewAs(0)) {
+		t.Error("progress bar should be empty when the maximum score is 0")
+	}
+}
+
+func TestRejectedWordReactions(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	tests := []struct {
+		word string
+		want string
+	}{
+		{"table", "Previous word: table (7) " + reactions[game.Accepted]},
+		{"table", "Previous word: table (0) " + reactions[game.AlreadyFound]},
+		{"bleat", "Previous word: bleat (0) " + reactions[game.NotAWord]},
+	}
+	for _, tc := range tests {
+		typeWord(m, tc.word)
+		m.Update(keyPress("enter"))
+		if !strings.Contains(m.View(), tc.want) {
+			t.Errorf("after %q, view should contain %q", tc.word, tc.want)
+		}
+	}
+	if rows := m.history.Rows(); len(rows) != 1 {
+		t.Errorf("history rows = %v, want only table", rows)
+	}
+}
+
+func TestQuitFromAnyPage(t *testing.T) {
+	t.Parallel()
+	for _, p := range []page{splashPage, mainPage, helpPage, confirmationPage} {
+		for _, key := range []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ} {
+			m := newTestModel(t, "tablexyzio")
+			m.page = p
+			_, cmd := m.Update(tea.KeyMsg{Type: key})
+			if cmd == nil {
+				t.Fatalf("page %d, %s: expected a quit command", p, key)
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Errorf("page %d, %s: command did not quit", p, key)
+			}
+		}
+	}
+}
+
+func TestHelpPage(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	if m.page != helpPage || !strings.Contains(m.View(), "at least 4 characters") {
+		t.Fatal("ctrl+h should show the help page")
+	}
+	m.Update(keyPress("x"))
+	if m.page != mainPage {
+		t.Error("any key should leave the help page")
+	}
+}
+
+func TestNewRoundResetsHistoryCursor(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "able", "bait", "bale", "tablet")
+	for _, w := range []string{"able", "bait", "bale", "tablet"} {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+	}
+	if m.history.Cursor() != 3 {
+		t.Fatalf("cursor = %d, want 3 on the latest word", m.history.Cursor())
+	}
+
+	m.startRound([]rune("tablexyzio"))
+	if m.history.Cursor() != 0 {
+		t.Errorf("cursor = %d after a new round, want 0", m.history.Cursor())
+	}
+}
+
+func TestNewGameConfirmation(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+	if m.page != confirmationPage {
+		t.Fatalf("page = %d, want the confirmation page", m.page)
+	}
+	m.Update(keyPress("n"))
+	if m.page != mainPage || len(m.game.Found()) != 1 {
+		t.Fatal("declining should keep the current round")
+	}
+
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+	m.Update(keyPress("y"))
+	if m.page != mainPage || len(m.game.Found()) != 0 || len(m.history.Rows()) != 0 || m.last != nil {
+		t.Error("confirming should start a fresh round")
+	}
+}
+
+func TestStartRoundIgnoresWordListWriteFailure(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "does-not-exist"))
+
+	m := newTestModel(t, "tablexyzio", "table", "babble")
+	if got := len(m.game.Answers()); got != 2 {
+		t.Errorf("got %d answers, want 2 even when words.txt can't be written", got)
+	}
+}
+
+func TestStartRoundWritesWordList(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+
+	newTestModel(t, "tablexyzio", "table", "babble", "bat", "zebra")
+
+	content, err := os.ReadFile(filepath.Join(dir, "words.txt"))
+	if err != nil {
+		t.Fatalf("reading words.txt from TMPDIR: %v", err)
+	}
+	if got, want := strings.Fields(string(content)), []string{"babble", "table"}; !slices.Equal(got, want) {
+		t.Errorf("words.txt = %v, want %v", got, want)
+	}
+}
