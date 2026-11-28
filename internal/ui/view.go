@@ -114,7 +114,8 @@ var reasons = map[game.Outcome]string{
 	game.TooShort:     fmt.Sprintf("too short, needs at least %d letters", game.MinWordLength),
 }
 
-// Key hints for the footer of each page.
+// Key hints for the footer of each page. "any letter" is only a label: the
+// footer shows these bindings but nothing matches keys against them.
 var (
 	mainKeys = []key.Binding{
 		hint("ctrl+s", "shuffle"),
@@ -180,6 +181,7 @@ func (m *Model) resize() {
 	f := m.frame()
 	inner := innerWidth(rightPaneWidth)
 	m.history.SetColumns([]table.Column{
+		// Two columns, each padded on both sides.
 		{Title: "Word", Width: inner - scoreColumnWidth - 4*cellPadding},
 		{Title: "Score", Width: scoreColumnWidth},
 	})
@@ -265,13 +267,20 @@ func (m *Model) singlePane(content string) string {
 }
 
 // centredPane renders content in a pane width by height cells, border
-// included, with each line centred.
+// included, with each line centred. Content too tall for the pane loses its
+// last lines, because Height only pads and a taller pane would overflow the
+// window.
 func centredPane(width, height int, content string) string {
+	inner := height - paneBorder
+	lines := strings.Split(centre(innerWidth(width), content), "\n")
+	if len(lines) > inner {
+		lines = lines[:max(inner, 0)]
+	}
 	return paneStyle.
 		Width(width - paneBorder).
-		Height(height - paneBorder).
+		Height(inner).
 		AlignVertical(lipgloss.Center).
-		Render(centre(innerWidth(width), content))
+		Render(strings.Join(lines, "\n"))
 }
 
 // centre wraps s to width and centres each line.
@@ -390,18 +399,8 @@ func (m *Model) inputBox() string {
 	return inputStyle.Render(s)
 }
 
-// previousWord describes the last submitted word: its points, a reaction and,
-// if it didn't score, why not.
-func (m *Model) previousWord() string {
-	head, reason := m.previousWordParts()
-	if reason != "" {
-		return head + " " + reason
-	}
-	return head
-}
-
-// styledPreviousWord is previousWord in green if the word scored, and in red
-// with the reason in yellow below it if it didn't.
+// styledPreviousWord describes the last submitted word: in green if it
+// scored, and in red with the reason it didn't in yellow below it.
 func (m *Model) styledPreviousWord() string {
 	if m.last == nil {
 		return ""

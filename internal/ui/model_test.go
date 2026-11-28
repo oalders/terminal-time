@@ -155,17 +155,17 @@ func TestRejectedWordReactions(t *testing.T) {
 	m := newTestModel(t, "tablexyzio", "table")
 
 	tests := []struct {
-		word string
-		want string
+		word         string
+		head, reason string
 	}{
-		{"table", `Previous word: table (7) \o/`},
-		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻ already found"},
-		{"bleat", "Previous word: bleat (0) (✖╭╮✖) not in the word list"},
+		{"table", `Previous word: table (7) \o/`, ""},
+		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻", "already found"},
+		{"bleat", "Previous word: bleat (0) (✖╭╮✖)", "not in the word list"},
 	}
 	for _, tc := range tests {
 		typeWord(m, tc.word)
 		m.Update(keyPress("enter"))
-		checkPreviousWord(t, m, tc.want)
+		checkPreviousWord(t, m, tc.head, tc.reason)
 		if m.input != "" {
 			t.Errorf("after %q, input = %q, want it cleared", tc.word, m.input)
 		}
@@ -186,7 +186,7 @@ func TestTooShortKeepsInput(t *testing.T) {
 
 	typeWord(m, "tab")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;) too short, needs at least 4 letters")
+	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;)", "too short, needs at least 4 letters")
 	if m.input != "tab" {
 		t.Fatalf("input = %q, want a too-short word kept so it can be extended", m.input)
 	}
@@ -203,18 +203,18 @@ func TestTooShortKeepsInput(t *testing.T) {
 
 // checkPreviousWord checks the whole previous word description, so that a
 // reason can't be missing or added where it shouldn't be, and that the view
-// shows it. The view puts the reason on a line of its own.
-func checkPreviousWord(t *testing.T, m *Model, want string) {
+// shows it. wantReason is "" for a word that scored.
+func checkPreviousWord(t *testing.T, m *Model, wantHead, wantReason string) {
 	t.Helper()
-	if got := m.previousWord(); got != want {
-		t.Errorf("previous word = %q, want %q", got, want)
+	if head, reason := m.previousWordParts(); head != wantHead || reason != wantReason {
+		t.Errorf("previous word = %q, %q; want %q, %q", head, reason, wantHead, wantReason)
 	}
 	view := m.View()
-	head, reason := m.previousWordParts()
-	for _, s := range []string{head, reason} {
-		if !strings.Contains(view, s) {
-			t.Errorf("view should contain %q", s)
-		}
+	if !strings.Contains(view, wantHead) {
+		t.Errorf("view should contain %q", wantHead)
+	}
+	if wantReason != "" && !strings.Contains(view, wantReason) {
+		t.Errorf("view should contain %q", wantReason)
 	}
 }
 
@@ -409,6 +409,11 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m.Update(keyPress("a"))
 		m.startRound([]rune("tablexyzio"))
 		checkFits(t, m, "main page")
+		for _, r := range "TABLEXYZIO" {
+			if !strings.ContainsRune(m.View(), r) {
+				t.Errorf("at %dx%d the main page should show the letter %c", size[0], size[1], r)
+			}
+		}
 		// The longest previous-word line, a long input and an answer file
 		// error all at once.
 		typeWord(m, "tab")
@@ -486,13 +491,26 @@ func TestResizeSizesTheProgressBar(t *testing.T) {
 	if got := lipgloss.Width(m.progress.ViewAs(0)); got != narrow+10 {
 		t.Errorf("progress bar is %d wide after widening the window by 10, want %d", got, narrow+10)
 	}
+	resize(m, 250, 80)
+	if got := lipgloss.Width(m.progress.ViewAs(0)); got > maxProgressWidth {
+		t.Errorf("progress bar is %d wide in a big window, want at most %d", got, maxProgressWidth)
+	}
+}
+
+func TestLongAnswerErrorStillFits(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	resize(m, minWidth, minHeight)
+	m.answerErr = errors.New(strings.Repeat("a very long error ", 100))
+	checkFits(t, m, "main page with a long error")
 }
 
 func TestCentreKeepsABlockAligned(t *testing.T) {
 	t.Parallel()
 	// The short last line must start where the long one does.
 	lines := strings.Split(centre(20, block("abcdef\nab")), "\n")
-	if len(lines) != 2 || strings.Index(lines[0], "a") != strings.Index(lines[1], "a") {
+	if len(lines) != 2 || strings.Index(lines[0], "a") <= 0 ||
+		strings.Index(lines[0], "a") != strings.Index(lines[1], "a") {
 		t.Errorf("centred block = %q, want its lines aligned", lines)
 	}
 }
