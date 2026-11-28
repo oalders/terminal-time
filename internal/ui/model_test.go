@@ -666,7 +666,7 @@ func TestSummaryWhenEveryWordIsFound(t *testing.T) {
 
 func TestSummaryWhenNoWordsWerePossible(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "tablexyzio")
+	m := newTestModel(t, "tablexyzio") // an empty dictionary, so no answers
 	if view := endRound(m); !strings.Contains(view, "No words were possible") || strings.Contains(view, "every word") {
 		t.Errorf("summary =\n%s\nwant it to say no words were possible", view)
 	}
