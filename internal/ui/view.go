@@ -67,15 +67,14 @@ Your rank climbs as your share of the maximum score grows.`
 	helpKeyGap = 2
 )
 
-// hiveRows packs the letter tiles around the centre letter, which is
-// game.Letters()[0]: each row lists the index in Letters of its tiles. The
-// centre is in the middle of the middle row. The bottom row has one tile
-// more and sits half a tile out from the rows above, like a honeycomb.
-// hiveSlots must equal game.LetterCount; the two array declarations below
-// stop the build if they differ, and TestHiveOrder checks hiveRows.
-var hiveRows = [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8, 9}}
+// hiveRows lays the letter tiles out in a 3×3 block around the centre
+// letter, which is game.Letters()[0]: each row lists the index in Letters of
+// its tiles, and the centre is in the middle. hiveSlots must equal
+// game.LetterCount; the two array declarations below stop the build if they
+// differ, and TestHiveOrder checks hiveRows.
+var hiveRows = [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8}}
 
-const hiveSlots = 10
+const hiveSlots = 9
 
 var (
 	_ [hiveSlots - game.LetterCount]struct{}
@@ -430,9 +429,8 @@ func (m *Model) board(l boardLayout, width int) string {
 	return strings.Join(sections, sep)
 }
 
-// hive draws the letters as tiles packed around the centre letter, in the
-// rows of hiveRows. Each row but the last is indented half a tile and its
-// gap, so the last row's tiles sit between theirs.
+// hive draws the letters as tiles around the centre letter, in the rows of
+// hiveRows.
 func (m *Model) hive(big bool) string {
 	letters := m.game.Letters()
 	style, centreTile := m.tileStyle(big, false), m.tileStyle(big, true)
@@ -450,13 +448,9 @@ func (m *Model) hive(big bool) string {
 			}
 			parts = append(parts, s.Render(strings.ToUpper(string(letters[k]))))
 		}
-		if i < len(hiveRows)-1 {
-			half := (lipgloss.Width(parts[0]) + tileGap) / 2 //nolint:mnd // Half a tile and its gap.
-			parts = append([]string{strings.Repeat(" ", half)}, parts...)
-		}
 		rows[i] = lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 	}
-	return block(lipgloss.JoinVertical(lipgloss.Left, rows...))
+	return lipgloss.JoinVertical(lipgloss.Left, rows...)
 }
 
 // inputBox shows what the player has typed, followed by a cursor. A word too
