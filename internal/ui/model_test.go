@@ -438,7 +438,8 @@ func ringShown(m *Model) bool {
 	for _, big := range []bool{false, true} {
 		shown := true
 		for _, line := range strings.Split(m.ring(big), "\n") {
-			if !strings.Contains(view, line) {
+			// A blank line would match any view, so it proves nothing.
+			if strings.TrimSpace(line) != "" && !strings.Contains(view, line) {
 				shown = false
 			}
 		}
@@ -537,8 +538,12 @@ func TestLongAnswerErrorStillFits(t *testing.T) {
 	m.answerErr = errors.New(strings.Repeat("a very long error ", 100))
 	checkFits(t, m, "main page with a long error")
 	// The error is cut, not the game.
-	if !ringShown(m) || !strings.Contains(m.View(), "Words found") {
+	view := m.View()
+	if !ringShown(m) || !strings.Contains(view, "Words found") || !strings.Contains(view, "Total score") {
 		t.Error("a long error should not push the letters or the stats out of the pane")
+	}
+	if !strings.Contains(view, "a very long error") {
+		t.Error("the start of the error should still be shown")
 	}
 }
 
