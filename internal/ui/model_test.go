@@ -109,7 +109,7 @@ func TestTypingAndSubmitting(t *testing.T) {
 		t.Errorf("sidebar = %q, want table listed", got)
 	}
 	view := m.View()
-	if !strings.Contains(view, `Previous word: table (7) \o/`) {
+	if !strings.Contains(view, `+7 table \o/`) {
 		t.Error("view should show the scored word and its reaction")
 	}
 }
@@ -139,6 +139,162 @@ func TestNonASCIIKeysAreDropped(t *testing.T) {
 	}
 }
 
+func paste(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s), Paste: true} }
+
+func TestPastedLettersAreTyped(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablekxyzi")
+
+	m.Update(paste("TaB"))
+	if m.input != "tab" {
+		t.Fatalf("input = %q, want a paste typed letter by letter", m.input)
+	}
+	// q isn't in play, and neither the Kelvin sign nor a digit is a letter
+	// that can be.
+	_, cmd := m.Update(paste("lqK7e"))
+	if m.input != "table" {
+		t.Errorf("input = %q, want only the letters in play kept", m.input)
+	}
+	if cmd == nil {
+		t.Error("a pasted letter that isn't in play should start a nudge's timer")
+	}
+	checkToast(t, m, "q is not one of the letters")
+}
+
+func TestNudgeForLetterNotInPlay(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	typeWord(m, "ta")
+	if _, cmd := m.Update(keyPress("Q")); cmd == nil {
+		t.Error("a nudge should start its timer")
+	}
+	checkToast(t, m, "q is not one of the letters")
+	if m.input != "ta" {
+		t.Errorf("input = %q, a letter not in play should not be typed", m.input)
+	}
+	// Keys that aren't letters don't nudge.
+	m.toast = nil
+	for _, k := range []tea.KeyMsg{keyPress("7"), keyPress("K"), {Type: tea.KeyRunes, Runes: []rune("q"), Alt: true}} {
+		m.Update(k)
+	}
+	if m.toast != nil {
+		t.Errorf("toast = %q, want no nudge for a key that isn't a letter", m.toast.head)
+	}
+}
+
+// TestToastFadesThenGoes walks a toast through its timers, which a test
+// sends itself rather than waiting for.
+func TestToastFadesThenGoes(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	typeWord(m, "table")
+	if _, cmd := m.Update(keyPress("enter")); cmd == nil {
+		t.Fatal("a toast should start its timer")
+	}
+	first := m.toastGen
+	typeWord(m, "tablet")
+	m.Update(keyPress("enter"))
+
+	// The first toast's timer must not fade or clear the second toast, nor
+	// start another timer.
+	if _, cmd := m.Update(toastFadeMsg{first}); cmd != nil {
+		t.Error("a stale fade should start no timer")
+	}
+	m.Update(toastClearMsg{first})
+	if m.toast == nil || m.toast.faded {
+		t.Fatal("a stale timer should leave the newer toast alone")
+	}
+
+	if _, cmd := m.Update(toastFadeMsg{m.toastGen}); cmd == nil || m.toast == nil || !m.toast.faded {
+		t.Fatal("the toast should fade, and start the timer that clears it")
+	}
+	checkToast(t, m, "tablet: not in the word list (✖╭╮✖)")
+	m.Update(toastClearMsg{m.toastGen})
+	if m.toast != nil || strings.Contains(m.View(), "tablet:") {
+		t.Error("the toast should be gone once it has faded")
+	}
+}
+
+func TestTilesFlashWhenAWordScores(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "nightmares", "nightmares", "smearing")
+
+	tests := []struct {
+		word string
+		want flash
+	}{
+		{"smearing", wordFlash},
+		{"nightmares", pangramFlash},
+		// A repeat scores nothing, so it doesn't flash.
+		{"nightmares", noFlash},
+		{"mist", noFlash},
+	}
+	for _, tc := range tests {
+		m.flash = noFlash
+		typeWord(m, tc.word)
+		m.Update(keyPress("enter"))
+		if m.flash != tc.want {
+			t.Errorf("after %q, flash = %d, want %d", tc.word, m.flash, tc.want)
+		}
+	}
+
+	m.startFlash(wordFlash)
+	stale := m.flashGen
+	m.startFlash(pangramFlash)
+	m.Update(flashDoneMsg{stale})
+	if m.flash != pangramFlash {
+		t.Error("a stale timer should leave the newer flash alone")
+	}
+	m.Update(flashDoneMsg{m.flashGen})
+	if m.flash != noFlash {
+		t.Error("the flash should end when its timer does")
+	}
+}
+
+func TestPangramFlashesLonger(t *testing.T) {
+	t.Parallel()
+	if flashDuration(pangramFlash) <= flashDuration(wordFlash) {
+		t.Errorf("pangram flash = %v, word flash = %v; want the pangram's longer",
+			flashDuration(pangramFlash), flashDuration(wordFlash))
+	}
+}
+
+// TestLongToastFits checks a toast as long as the input allows, with notes
+// below it, in the smallest window.
+func TestLongToastFits(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("nightmares", maxInputLength/len("nightmares"))
+	m := newTestModel(t, "nightmares", "nightmares")
+	resize(m, minWidth, minHeight)
+
+	typeWord(m, long)
+	m.Update(keyPress("enter"))
+	checkFits(t, m, "a long rejected word")
+	if v := m.toastView(20); lipgloss.Height(v) != 2 || lipgloss.Width(v) > 20 {
+		t.Errorf("toast =\n%s\nwant two lines at most 20 wide", v)
+	}
+	typeWord(m, "nightmares")
+	m.Update(keyPress("enter"))
+	checkFits(t, m, "a pangram with its notes")
+}
+
+func TestNewRoundClearsFeedback(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	if m.toast == nil || m.flash != wordFlash {
+		t.Fatal("a scored word should show a toast and flash the tiles")
+	}
+
+	m.startRound([]rune("tablexyzio"))
+	if m.toast != nil || m.flash != noFlash {
+		t.Error("a new round should start with no toast and no flash")
+	}
+}
+
 func TestViewWithNoAnswers(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio")
@@ -153,22 +309,23 @@ func TestViewWithNoAnswers(t *testing.T) {
 	}
 }
 
-func TestPreviousWordReactions(t *testing.T) {
+func TestToastReactions(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio", "table")
 
 	tests := []struct {
-		word       string
-		head, note string
+		word  string
+		head  string
+		notes []string
 	}{
-		{"table", `Previous word: table (7) \o/`, "rank up!"},
-		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻", "already found"},
-		{"bleat", "Previous word: bleat (0) (✖╭╮✖)", "not in the word list"},
+		{"table", `+7 table \o/`, []string{"rank up!"}},
+		{"table", "table: already found (╯°□°）╯︵ ┻━┻", nil},
+		{"bleat", "bleat: not in the word list (✖╭╮✖)", nil},
 	}
 	for _, tc := range tests {
 		typeWord(m, tc.word)
 		m.Update(keyPress("enter"))
-		checkPreviousWord(t, m, tc.head, tc.note)
+		checkToast(t, m, tc.head, tc.notes...)
 		if m.input != "" {
 			t.Errorf("after %q, input = %q, want it cleared", tc.word, m.input)
 		}
@@ -189,7 +346,7 @@ func TestTooShortKeepsInput(t *testing.T) {
 
 	typeWord(m, "tab")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;)", "too short, needs at least 4 letters")
+	checkToast(t, m, "tab: too short, needs at least 4 letters (・_・;)")
 	if m.input != "tab" {
 		t.Fatalf("input = %q, want a too-short word kept so it can be extended", m.input)
 	}
@@ -204,19 +361,21 @@ func TestTooShortKeepsInput(t *testing.T) {
 	}
 }
 
-// checkPreviousWord checks the whole previous word description, so that a
-// note can't be missing or added where it shouldn't be, and that the view
-// shows it. wantNotes are the reason a word didn't score, or what a scoring
-// word celebrates, if anything.
-func checkPreviousWord(t *testing.T, m *Model, wantHead string, wantNotes ...string) {
+// checkToast checks the whole toast, so that a note can't be missing or
+// added where it shouldn't be, and that the view shows it. wantNotes are
+// what a scoring word celebrates, if anything.
+func checkToast(t *testing.T, m *Model, wantHead string, wantNotes ...string) {
 	t.Helper()
-	head, notes := m.previousWordParts()
-	texts := make([]string, len(notes))
-	for i, n := range notes {
+	if m.toast == nil {
+		t.Errorf("no toast, want %q", wantHead)
+		return
+	}
+	texts := make([]string, len(m.toast.notes))
+	for i, n := range m.toast.notes {
 		texts[i] = n.text
 	}
-	if head != wantHead || !slices.Equal(texts, wantNotes) {
-		t.Errorf("previous word = %q, %q; want %q, %q", head, texts, wantHead, wantNotes)
+	if m.toast.head != wantHead || !slices.Equal(texts, wantNotes) {
+		t.Errorf("toast = %q, %q; want %q, %q", m.toast.head, texts, wantHead, wantNotes)
 	}
 	view := m.View()
 	for _, s := range append([]string{wantHead}, wantNotes...) {
@@ -735,14 +894,14 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 	typeWord(m, "smearing")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "rank up!")
+	checkToast(t, m, `+11 smearing \o/`, "rank up!")
 	if strings.Contains(m.View(), "PANGRAM") {
 		t.Error("an ordinary word should not be celebrated as a pangram")
 	}
 
 	typeWord(m, "nightmares")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★", "rank up!")
+	checkToast(t, m, `+26 nightmares \o/`, "★ PANGRAM! +10 bonus ★", "rank up!")
 	if !strings.Contains(m.View(), "Pangrams 1 / 1") {
 		t.Error("view should count the found pangram")
 	}
@@ -761,7 +920,7 @@ func TestPangramIsCelebrated(t *testing.T) {
 	resize(m, defaultWidth, defaultHeight)
 	typeWord(m, "nightmares")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, "Previous word: nightmares (0) (╯°□°）╯︵ ┻━┻", "already found")
+	checkToast(t, m, "nightmares: already found (╯°□°）╯︵ ┻━┻")
 	if strings.Contains(m.View(), "PANGRAM") || !strings.Contains(m.View(), "Pangrams 1 / 1") {
 		t.Error("a repeated pangram should not be celebrated or counted again")
 	}
@@ -817,7 +976,7 @@ func TestRankIsShown(t *testing.T) {
 
 	typeWord(m, "tile")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: tile (4) \o/`, "rank up!")
+	checkToast(t, m, `+4 tile \o/`, "rank up!")
 	if !strings.Contains(header(m), ladder[1].Name) {
 		t.Errorf("header = %q, want the new rank %q", header(m), ladder[1].Name)
 	}
@@ -825,7 +984,7 @@ func TestRankIsShown(t *testing.T) {
 	// 8 points is one short of the next rank, so no rank up.
 	typeWord(m, "toil")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: toil (4) \o/`)
+	checkToast(t, m, `+4 toil \o/`)
 	if want := ladder[1].Name + " · 1 to " + ladder[2].Name; ladderLabel(m) != want {
 		t.Errorf("ladder label = %q, want %q", ladderLabel(m), want)
 	}

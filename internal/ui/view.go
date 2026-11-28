@@ -114,7 +114,7 @@ var reactions = map[game.Outcome]string{
 	game.TooShort:     "(・_・;)",
 }
 
-// pangramBanner celebrates a pangram below the previous word.
+// pangramBanner celebrates a pangram below its toast.
 var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
 
 // pangramMark precedes a pangram in the sidebar. ★ is three bytes but one
@@ -376,12 +376,12 @@ func (m *Model) header(width int) string {
 	return headerStyle.Width(width).MaxWidth(width).Render(line)
 }
 
-// board is the ring of letters around the input, the previous word and the
-// rank ladder.
+// board is the ring of letters around the input, the toast and the rank
+// ladder.
 func (m *Model) board(l boardLayout, width int) string {
 	sections := []string{
 		m.ring(l.bigTiles),
-		m.styledPreviousWord(),
+		m.toastView(width),
 		m.ladder(min(width, maxLadderWidth)),
 	}
 	if m.answerErr != nil {
@@ -394,12 +394,11 @@ func (m *Model) board(l boardLayout, width int) string {
 	return strings.Join(sections, sep)
 }
 
-// ring draws the letters as tiles around the input box. Big tiles have a
-// border; small ones are a coloured block.
+// ring draws the letters as tiles around the input box.
 func (m *Model) ring(big bool) string {
-	style, gap := smallTileStyle, smallTileGap
+	style, gap := m.tileStyle(big), smallTileGap
 	if big {
-		style, gap = bigTileStyle, tileGap
+		gap = tileGap
 	}
 	letters := m.game.Letters()
 	tiles := make([]string, len(letters))
@@ -638,50 +637,4 @@ func (m *Model) wordStyle(word string) lipgloss.Style {
 		return pangramWordStyle
 	}
 	return lipgloss.NewStyle()
-}
-
-// styledPreviousWord describes the last submitted word, in green if it
-// scored and in red if it didn't, with its notes on a line below it. Before
-// the first word it is two blank lines, so the board doesn't jump.
-func (m *Model) styledPreviousWord() string {
-	if m.last == nil {
-		return "\n"
-	}
-	head, notes := m.previousWordParts()
-	s := badStyle.Render(head)
-	if m.last.Outcome == game.Accepted {
-		s = goodStyle.Render(head)
-	}
-	styled := make([]string, len(notes))
-	for i, n := range notes {
-		styled[i] = n.style.Render(n.text)
-	}
-	return s + "\n" + strings.Join(styled, " ")
-}
-
-// note is a styled remark below the previous word.
-type note struct {
-	text  string
-	style lipgloss.Style
-}
-
-// previousWordParts returns the last submitted word with its points and
-// reaction, and its notes: the reason a word didn't score, or for one that
-// did, a pangram banner, a new rank, both or neither.
-func (m *Model) previousWordParts() (string, []note) {
-	if m.last == nil {
-		return "", nil
-	}
-	head := fmt.Sprintf("Previous word: %s (%d) %s", m.last.Word, m.last.Points, reactions[m.last.Outcome])
-	if m.last.Outcome != game.Accepted {
-		return head, []note{{reasons[m.last.Outcome], reasonStyle}}
-	}
-	var notes []note
-	if m.last.Pangram {
-		notes = append(notes, note{pangramBanner, pangramStyle})
-	}
-	if m.last.RankUp {
-		notes = append(notes, note{"rank up!", rankUpStyle})
-	}
-	return head, notes
 }
