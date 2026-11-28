@@ -92,7 +92,7 @@ func TestDictionaryLoadErrorQuits(t *testing.T) {
 
 func TestTypingAndSubmitting(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	typeWord(m, "tabqle") // q isn't one of the letters, so it's dropped
 	if m.input != "table" {
@@ -119,7 +119,7 @@ func TestTypingAndSubmitting(t *testing.T) {
 
 func TestCapitalLettersAreAccepted(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	typeWord(m, "TaBlE")
 	if m.input != "table" {
@@ -133,7 +133,7 @@ func TestCapitalLettersAreAccepted(t *testing.T) {
 
 func TestNonASCIIKeysAreDropped(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtablekyzi")
+	m := newTestModel(t, "xtablekyz")
 
 	// strings.ToLower turns the Kelvin sign (U+212A) into an ASCII k.
 	typeWord(m, "\u212a")
@@ -146,7 +146,7 @@ func paste(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: [
 
 func TestPastedLettersAreTyped(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtablekyzi")
+	m := newTestModel(t, "xtablekyz")
 
 	m.Update(paste("TaB"))
 	if m.input != "tab" {
@@ -166,7 +166,7 @@ func TestPastedLettersAreTyped(t *testing.T) {
 
 func TestNudgeForLetterNotInPlay(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	typeWord(m, "ta")
 	if _, cmd := m.Update(keyPress("Q")); cmd == nil {
@@ -190,7 +190,7 @@ func TestNudgeForLetterNotInPlay(t *testing.T) {
 // sends itself rather than waiting for.
 func TestToastFadesThenGoes(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	typeWord(m, "table")
 	if _, cmd := m.Update(keyPress("enter")); cmd == nil {
@@ -222,16 +222,16 @@ func TestToastFadesThenGoes(t *testing.T) {
 
 func TestTilesFlashWhenAWordScores(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "hnigtmares", "nightmares", "smearing")
+	m := newTestModel(t, "hnigtmare", "nightmare", "migrate")
 
 	tests := []struct {
 		word string
 		want flash
 	}{
-		{"smearing", wordFlash},
-		{"nightmares", pangramFlash},
+		{"migrate", wordFlash},
+		{"nightmare", pangramFlash},
 		// A repeat scores nothing, so it doesn't flash.
-		{"nightmares", noFlash},
+		{"nightmare", noFlash},
 		{"mist", noFlash},
 	}
 	for _, tc := range tests {
@@ -268,8 +268,8 @@ func TestPangramFlashesLonger(t *testing.T) {
 // below it, in the smallest window.
 func TestLongToastFits(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("nightmares", maxInputLength/len("nightmares"))
-	m := newTestModel(t, "hnigtmares", "nightmares")
+	long := strings.Repeat("nightmare", maxInputLength/len("nightmare"))
+	m := newTestModel(t, "hnigtmare", "nightmare")
 	resize(m, minWidth, minHeight)
 
 	typeWord(m, long)
@@ -278,21 +278,21 @@ func TestLongToastFits(t *testing.T) {
 	if v := m.toastView(20); lipgloss.Height(v) != 2 || lipgloss.Width(v) > 20 {
 		t.Errorf("toast =\n%s\nwant two lines at most 20 wide", v)
 	}
-	typeWord(m, "nightmares")
+	typeWord(m, "nightmare")
 	m.Update(keyPress("enter"))
 	checkFits(t, m, "a pangram with its notes")
 }
 
 func TestNewRoundClearsFeedback(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
 	if m.toast == nil || m.flash != wordFlash {
 		t.Fatal("a scored word should show a toast and flash the tiles")
 	}
 
-	m.startRound([]rune("xtableyzio"))
+	m.startRound([]rune("xtableyzi"))
 	if m.toast != nil || m.flash != noFlash {
 		t.Error("a new round should start with no toast and no flash")
 	}
@@ -300,7 +300,7 @@ func TestNewRoundClearsFeedback(t *testing.T) {
 
 func TestViewWithNoAnswers(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 	view := m.View()
 	if !strings.Contains(view, "Score 0 / 0") {
 		t.Error("view should render when no word can be made")
@@ -314,7 +314,7 @@ func TestViewWithNoAnswers(t *testing.T) {
 
 func TestToastReactions(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	tests := []struct {
 		word  string
@@ -340,7 +340,7 @@ func TestToastReactions(t *testing.T) {
 
 func TestTooShortKeepsInput(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 
 	m.Update(keyPress("enter"))
 	if m.last != nil {
@@ -392,7 +392,7 @@ func TestQuitFromAnyPage(t *testing.T) {
 	t.Parallel()
 	for _, p := range []page{splashPage, mainPage, helpPage, confirmationPage, summaryPage} {
 		for _, key := range []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ} {
-			m := newTestModel(t, "xtableyzio")
+			m := newTestModel(t, "xtableyzi")
 			m.page = p
 			_, cmd := m.Update(tea.KeyMsg{Type: key})
 			if cmd == nil {
@@ -407,7 +407,7 @@ func TestQuitFromAnyPage(t *testing.T) {
 
 func TestHelpPage(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
 	if m.page != helpPage || !strings.Contains(m.View(), "at least 4 letters") {
@@ -424,12 +424,12 @@ func TestHelpPage(t *testing.T) {
 
 func TestNewRoundClearsTheSidebar(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "able", "bait", "tablet")
+	m := newTestModel(t, "xtableyzi", "able", "bait", "tablet")
 	for _, w := range []string{"able", "bait", "tablet"} {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
 	}
-	m.startRound([]rune("xtableyzio"))
+	m.startRound([]rune("xtableyzi"))
 	got := sidebarText(m)
 	if !strings.Contains(got, "Words 0 / 3") || strings.Contains(got, "able") || strings.Contains(got, "letters") {
 		t.Errorf("sidebar = %q after a new round, want no words", got)
@@ -448,8 +448,8 @@ func ladderBar(m *Model, width int) string {
 
 func TestFoundWordsAreGroupedByLength(t *testing.T) {
 	t.Parallel()
-	words := []string{"able", "bait", "bale", "blot", "tablet", "table", "bloat", "obit"}
-	m := newTestModel(t, "xtableyzio", words...)
+	words := []string{"able", "bait", "bale", "belt", "tablet", "table", "bleat", "bite"}
+	m := newTestModel(t, "xtableyzi", words...)
 	for _, w := range words {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
@@ -463,11 +463,11 @@ func TestFoundWordsAreGroupedByLength(t *testing.T) {
 		"tablet",
 		"",
 		"5 letters · 2",
-		"bloat  table",
+		"bleat  table",
 		"",
 		"4 letters · 5",
-		"able  blot",
-		"bait  obit",
+		"able  belt",
+		"bait  bite",
 		"bale",
 	}
 	if got := m.foundLines(13, 50); !slices.Equal(got, want) {
@@ -477,14 +477,14 @@ func TestFoundWordsAreGroupedByLength(t *testing.T) {
 
 func TestFoundWordsThatDontFitAreCounted(t *testing.T) {
 	t.Parallel()
-	words := []string{"able", "bait", "bale", "blot", "tablet", "table", "bloat", "obit"}
-	m := newTestModel(t, "xtableyzio", words...)
+	words := []string{"able", "bait", "bale", "belt", "tablet", "table", "bleat", "bite"}
+	m := newTestModel(t, "xtableyzi", words...)
 	for _, w := range words {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
 	}
 	// The same layout as TestFoundWordsAreGroupedByLength, cut short.
-	want := []string{"Words 8 / 8", "", "6 letters · 1", "tablet", "", "5 letters · 2", "bloat  table", "+5 more"}
+	want := []string{"Words 8 / 8", "", "6 letters · 1", "tablet", "", "5 letters · 2", "bleat  table", "+5 more"}
 	if got := m.foundLines(13, 8); !slices.Equal(got, want) {
 		t.Errorf("sidebar = %q, want %q", got, want)
 	}
@@ -498,13 +498,13 @@ func TestFoundWordsThatDontFitAreCounted(t *testing.T) {
 func TestBigCountsFitTheSidebar(t *testing.T) {
 	t.Parallel()
 	// Two pangrams and 2000 made-up 4-letter words, so the counts need four
-	// digits: word i spells i's decimal digits with the round's letters.
-	const letters = "nightmares"
-	words := []string{"nightmares", "masterhing"}
+	// digits: word i spells i's base-9 digits with the round's letters.
+	const letters = "nightmare"
+	words := []string{"nightmare", "earthming"}
 	for i := range 2000 {
-		w := []byte(fmt.Sprintf("%04d", i))
-		for j, d := range w {
-			w[j] = letters[d-'0']
+		w := make([]byte, 4)
+		for j, n := len(w)-1, i; j >= 0; j, n = j-1, n/len(letters) {
+			w[j] = letters[n%len(letters)]
 		}
 		words = append(words, string(w))
 	}
@@ -525,7 +525,7 @@ func TestBigCountsFitTheSidebar(t *testing.T) {
 
 func TestFooterKeepsQuit(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	for width, want := range map[int]string{
 		maxWidth: "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+h help • ctrl+q quit",
 		60:       "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+q quit",
@@ -540,7 +540,7 @@ func TestFooterKeepsQuit(t *testing.T) {
 
 func TestNarrowLadderKeepsEveryMarker(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	bar := ladderBar(m, 3)
 	if got := strings.Count(bar, "◇") + strings.Count(bar, "◆"); got != len(game.Ranks()) {
 		t.Errorf("ladder = %q, want a marker for each of the %d ranks", bar, len(game.Ranks()))
@@ -550,22 +550,22 @@ func TestNarrowLadderKeepsEveryMarker(t *testing.T) {
 func TestPangramColumnsLineUp(t *testing.T) {
 	t.Parallel()
 	// The dictionary is in memory, so made-up words will do: two pangrams and
-	// two other words, all 10 letters long.
-	words := []string{"masterhing", "metermeter", "nightmares", "smearsmear"}
-	m := newTestModel(t, "hnigtmares", words...)
+	// two other words, all 9 letters long.
+	words := []string{"earthming", "gartering", "nightmare", "terminate"}
+	m := newTestModel(t, "hnigtmare", words...)
 	for _, w := range words {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
 	}
 	// Two columns, read top to bottom, so the first holds a pangram over a
 	// plain word. The second column must start at the same cell on both rows,
-	// though ★ is one cell wide and three bytes long. The marked words are 12
-	// cells wide, so 26 cells fit two columns and a gap of 2.
+	// though ★ is one cell wide and three bytes long. The marked words are 11
+	// cells wide, so 24 cells fit two columns and a gap of 2.
 	want := []string{
-		"★ masterhing  ★ nightmares",
-		"metermeter    smearsmear",
+		"★ earthming  ★ nightmare",
+		"gartering    terminate",
 	}
-	if got := m.foundLines(26, 50); !slices.Equal(got[len(got)-2:], want) {
+	if got := m.foundLines(24, 50); !slices.Equal(got[len(got)-2:], want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
@@ -573,12 +573,12 @@ func TestPangramColumnsLineUp(t *testing.T) {
 func TestLadder(t *testing.T) {
 	t.Parallel()
 	// MaxScore is 4 + 4 + 31 + 35 = 74.
-	m := newTestModel(t, "xtableyzio", "tile", "toil", "zizz", "zizzy")
+	m := newTestModel(t, "xtableyzi", "tile", "tilt", "zizz", "zizzy")
 	ranks := game.Ranks()
 	for _, tc := range []struct {
 		word    string
 		reached int
-	}{{"", 1}, {"tile", 2}, {"zizzy", 6}, {"zizz", 7}, {"toil", len(ranks)}} {
+	}{{"", 1}, {"tile", 2}, {"zizzy", 6}, {"zizz", 7}, {"tilt", len(ranks)}} {
 		if tc.word != "" {
 			typeWord(m, tc.word)
 			m.Update(keyPress("enter"))
@@ -603,7 +603,7 @@ func TestLadder(t *testing.T) {
 
 func TestNewGameConfirmation(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
 
@@ -652,8 +652,8 @@ func endRound(m *Model) string {
 
 func TestSummaryShowsScoreRankAndMissedWords(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table", "tablet", "bloat", "obit")
-	typeWord(m, "bloat")
+	m := newTestModel(t, "xtableyzi", "table", "tablet", "bleat", "bite")
+	typeWord(m, "bleat")
 	m.Update(keyPress("enter"))
 
 	view := endRound(m)
@@ -664,20 +664,20 @@ func TestSummaryShowsScoreRankAndMissedWords(t *testing.T) {
 		"Missed 3",
 		"6 letters · 1", "tablet",
 		"5 letters · 1", "table",
-		"4 letters · 1", "obit",
+		"4 letters · 1", "bite",
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("summary should contain %q, got\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "bloat") {
+	if strings.Contains(view, "bleat") {
 		t.Error("summary should not list a word that was found as missed")
 	}
 }
 
 func TestSummaryWhenEveryWordIsFound(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
 	if view := endRound(m); !strings.Contains(view, "You found every word!") || strings.Contains(view, "Missed") {
@@ -687,7 +687,7 @@ func TestSummaryWhenEveryWordIsFound(t *testing.T) {
 
 func TestSummaryWhenNoWordsWerePossible(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio") // an empty dictionary, so no answers
+	m := newTestModel(t, "xtableyzi") // an empty dictionary, so no answers
 	if view := endRound(m); !strings.Contains(view, "No words were possible") || strings.Contains(view, "every word") {
 		t.Errorf("summary =\n%s\nwant it to say no words were possible", view)
 	}
@@ -695,15 +695,15 @@ func TestSummaryWhenNoWordsWerePossible(t *testing.T) {
 
 func TestSummaryOfManyMissedWordsFits(t *testing.T) {
 	t.Parallel()
-	// 64 four-letter and 64 five-letter words over the round's letters.
-	const rest = "blexyzio"
-	words := make([]string, 0, 2*len(rest)*len(rest))
-	for _, a := range rest {
-		for _, b := range rest {
+	// 81 four-letter and 81 five-letter words over the round's letters.
+	const letters = "xtableyzi"
+	words := make([]string, 0, 2*len(letters)*len(letters))
+	for _, a := range letters {
+		for _, b := range letters {
 			words = append(words, fmt.Sprintf("ta%c%c", a, b), fmt.Sprintf("tab%c%c", a, b))
 		}
 	}
-	m := newTestModel(t, "xtableyzio", words...)
+	m := newTestModel(t, letters, words...)
 	m.page = summaryPage
 	for _, size := range [][2]int{{minWidth, minHeight}, {80, 24}, {250, 80}} {
 		resize(m, size[0], size[1])
@@ -720,7 +720,7 @@ func TestAnswerFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "answers.txt")
 	m := New(nil, path)
 	m.dict = dictionary.New("table", "babble", "bat", "zebra")
-	m.startRound([]rune("xtableyzio"))
+	m.startRound([]rune("xtableyzi"))
 
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -738,7 +738,7 @@ func TestAnswerFileWriteFailure(t *testing.T) {
 	t.Parallel()
 	m := New(nil, filepath.Join(t.TempDir(), "missing-dir", "answers.txt"))
 	m.dict = dictionary.New("table")
-	m.startRound([]rune("xtableyzio"))
+	m.startRound([]rune("xtableyzi"))
 
 	if m.page != mainPage || m.game.AnswerCount() != 1 {
 		t.Fatal("the round should start even when the answer file can't be written")
@@ -750,7 +750,7 @@ func TestAnswerFileWriteFailure(t *testing.T) {
 
 func TestNoAnswerFileByDefault(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	// Without the flag there is no path, so an unconditional write would fail
 	// and set the error.
 	if m.answerErr != nil || strings.Contains(m.View(), "Error writing") {
@@ -765,7 +765,7 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 	m := New(nil, path)
 	m.dict = dictionary.New("table", "tablet", "joke")
 
-	m.startRound([]rune("xtableyzio"))
+	m.startRound([]rune("xtableyzi"))
 	if m.answerErr == nil {
 		t.Fatal("expected a write error while the directory is missing")
 	}
@@ -773,8 +773,8 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m.startRound([]rune("xtableyzio"))
-	m.startRound([]rune("jokeabcdfg"))
+	m.startRound([]rune("xtableyzi"))
+	m.startRound([]rune("jokeabcdf"))
 	if m.answerErr != nil || strings.Contains(m.View(), "Error writing") {
 		t.Errorf("error should clear once a later round writes the file: %v", m.answerErr)
 	}
@@ -789,7 +789,7 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 
 func TestInputLengthIsCapped(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 	typeWord(m, strings.Repeat("a", maxInputLength+5))
 	if len(m.input) != maxInputLength {
 		t.Fatalf("input length = %d, want it capped at %d", len(m.input), maxInputLength)
@@ -802,7 +802,7 @@ func TestInputLengthIsCapped(t *testing.T) {
 	}
 	// The box is a border around one line, so a word that wraps makes it
 	// taller than the empty box.
-	if got, want := lipgloss.Height(m.inputBox()), lipgloss.Height(newTestModel(t, "xtableyzio").inputBox()); got != want {
+	if got, want := lipgloss.Height(m.inputBox()), lipgloss.Height(newTestModel(t, "xtableyzi").inputBox()); got != want {
 		t.Errorf("input box is %d lines tall, want %d: a word at the cap should fit on one line", got, want)
 	}
 }
@@ -842,7 +842,7 @@ func TestViewFitsTheWindow(t *testing.T) {
 		checkFits(t, m, "splash page")
 
 		m.Update(keyPress("a"))
-		m.startRound([]rune("xtableyzio"))
+		m.startRound([]rune("xtableyzi"))
 		checkFits(t, m, "main page")
 		if !hiveShown(m) {
 			t.Errorf("at %dx%d the main page should show the hive of letter tiles", size[0], size[1])
@@ -904,7 +904,7 @@ func TestHiveOrder(t *testing.T) {
 		}
 	}
 
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	for _, big := range []bool{false, true} {
 		// Keep only the letters, dropping the big tiles' borders. The centre
 		// letter x is in the middle of the middle row.
@@ -914,7 +914,7 @@ func TestHiveOrder(t *testing.T) {
 			}
 			return -1
 		}, m.hive(big))
-		if got != "TABLXEYZIO" {
+		if got != "TABLXEYZI" {
 			t.Errorf("hive(%v) reads %q, want the letters row by row around the centre", big, got)
 		}
 	}
@@ -931,25 +931,27 @@ func TestHiveOrder(t *testing.T) {
 
 func TestHiveIsTight(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
-	// The bottom row of four is the widest: four tiles and three gaps.
-	for big, want := range map[bool]int{false: 4*3 + 3, true: 4*5 + 3} {
+	m := newTestModel(t, "xtableyzi", "table")
+	// Each row is three tiles and two gaps.
+	for big, want := range map[bool]int{false: 3*3 + 2, true: 3*5 + 2} {
 		if got := lipgloss.Width(m.hive(big)); got != want {
 			t.Errorf("hive(%v) is %d cells wide, want %d", big, got, want)
 		}
 	}
-	// The rows of three sit half a tile in from the bottom row, like a
-	// honeycomb.
+	// The rows line up in columns, with no stagger.
 	lines := strings.Split(m.hive(false), "\n")
-	if strings.Index(lines[0], "T")-strings.Index(lines[2], "Y") != 2 {
-		t.Errorf("the small hive should stagger its rows, got\n%s", m.hive(false))
+	for _, column := range []string{"TLY", "AXZ", "BEI"} {
+		col := strings.Index(lines[0], column[:1])
+		if strings.Index(lines[1], column[1:2]) != col || strings.Index(lines[2], column[2:]) != col {
+			t.Errorf("the small hive should be an even block, got\n%s", m.hive(false))
+		}
 	}
 }
 
 func TestInputIsBelowTheHive(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
-	bottomRow := regexp.MustCompile(`Y\W+Z\W+I\W+O`)
+	m := newTestModel(t, "xtableyzi", "table")
+	bottomRow := regexp.MustCompile(`Y\W+Z\W+I`)
 	for _, size := range [][2]int{{defaultWidth, defaultHeight}, {60, 30}, {minWidth, minHeight}} {
 		resize(m, size[0], size[1])
 		lines := strings.Split(m.View(), "\n")
@@ -970,7 +972,7 @@ func TestInputIsBelowTheHive(t *testing.T) {
 
 func TestTooSmallWindow(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	if strings.Contains(m.View(), "enlarge") {
 		t.Fatal("the default size should be big enough to play")
 	}
@@ -1007,7 +1009,7 @@ func TestTallerWindowShowsMoreWords(t *testing.T) {
 		}
 		words = append(words, string(w))
 	}
-	m := newTestModel(t, "xtableyzio", words...)
+	m := newTestModel(t, "xtableyzi", words...)
 	for _, w := range words {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
@@ -1024,7 +1026,7 @@ func TestTallerWindowShowsMoreWords(t *testing.T) {
 
 func TestLongAnswerErrorStillFits(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	resize(m, minWidth, minHeight)
 	m.answerErr = errors.New(strings.Repeat("a very long error ", 100))
 	checkFits(t, m, "main page with a long error")
@@ -1075,25 +1077,25 @@ func TestCentreKeepsABlockAligned(t *testing.T) {
 
 func TestPangramIsCelebrated(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "hnigtmares", "nightmares", "smearing")
+	m := newTestModel(t, "hnigtmare", "nightmare", "migrate")
 	if !strings.Contains(m.View(), "Pangrams 0 / 1") {
 		t.Error("view should count the round's pangrams")
 	}
 
-	typeWord(m, "smearing")
+	typeWord(m, "migrate")
 	m.Update(keyPress("enter"))
-	checkToast(t, m, `+11 smearing \o/`, "rank up!")
+	checkToast(t, m, `+10 migrate \o/`, "rank up!")
 	if strings.Contains(m.View(), "PANGRAM") {
 		t.Error("an ordinary word should not be celebrated as a pangram")
 	}
 
-	typeWord(m, "nightmares")
+	typeWord(m, "nightmare")
 	m.Update(keyPress("enter"))
-	checkToast(t, m, `+28 nightmares \o/`, "★ PANGRAM! +10 bonus ★", "rank up!")
+	checkToast(t, m, `+27 nightmare \o/`, "★ PANGRAM! +10 bonus ★", "rank up!")
 	if !strings.Contains(m.View(), "Pangrams 1 / 1") {
 		t.Error("view should count the found pangram")
 	}
-	if got := sidebarText(m); !strings.Contains(got, "★ nightmares") || strings.Contains(got, "★ smearing") {
+	if got := sidebarText(m); !strings.Contains(got, "★ nightmare") || strings.Contains(got, "★ migrate") {
 		t.Errorf("sidebar =\n%s\nwant only the pangram marked", got)
 	}
 
@@ -1109,9 +1111,9 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 	// A repeat scores nothing, so it isn't celebrated again.
 	resize(m, defaultWidth, defaultHeight)
-	typeWord(m, "nightmares")
+	typeWord(m, "nightmare")
 	m.Update(keyPress("enter"))
-	checkToast(t, m, "nightmares: already found (╯°□°）╯︵ ┻━┻")
+	checkToast(t, m, "nightmare: already found (╯°□°）╯︵ ┻━┻")
 	if strings.Contains(m.View(), "PANGRAM") || !strings.Contains(m.View(), "Pangrams 1 / 1") {
 		t.Error("a repeated pangram should not be celebrated or counted again")
 	}
@@ -1119,7 +1121,7 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 func TestRoundWithoutPangrams(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
 	view := m.View()
@@ -1130,7 +1132,7 @@ func TestRoundWithoutPangrams(t *testing.T) {
 
 func TestHelpMentionsPangramBonus(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
 	want := fmt.Sprintf("A pangram uses all %d letters and scores %d bonus points.", game.LetterCount, game.PangramBonus)
 	if !strings.Contains(m.View(), want) {
@@ -1156,7 +1158,7 @@ func ladderLabel(m *Model) string {
 func TestRankIsShown(t *testing.T) {
 	t.Parallel()
 	// MaxScore is 4 + 4 + 31 + 35 = 74.
-	m := newTestModel(t, "xtableyzio", "tile", "toil", "zizz", "zizzy")
+	m := newTestModel(t, "xtableyzi", "tile", "tilt", "zizz", "zizzy")
 	ladder := game.Ranks()
 	if !strings.Contains(header(m), ladder[0].Name) {
 		t.Errorf("header = %q, want the first rank", header(m))
@@ -1173,9 +1175,9 @@ func TestRankIsShown(t *testing.T) {
 	}
 
 	// 8 points is one short of the next rank, so no rank up.
-	typeWord(m, "toil")
+	typeWord(m, "tilt")
 	m.Update(keyPress("enter"))
-	checkToast(t, m, `+4 toil \o/`)
+	checkToast(t, m, `+4 tilt \o/`)
 	if want := ladder[1].Name + " · 1 to " + ladder[2].Name; ladderLabel(m) != want {
 		t.Errorf("ladder label = %q, want %q", ladderLabel(m), want)
 	}
@@ -1193,7 +1195,7 @@ func TestRankIsShown(t *testing.T) {
 
 func TestRankWithNothingToScore(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 	first := game.Ranks()[0].Name
 	if !strings.Contains(header(m), first) || ladderLabel(m) != first {
 		t.Error("a round with nothing to score should show the first rank and no next rank")
@@ -1202,7 +1204,7 @@ func TestRankWithNothingToScore(t *testing.T) {
 
 func TestHeader(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table", "tablet")
+	m := newTestModel(t, "xtableyzi", "table", "tablet")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
 	for _, width := range []int{minWidth, wideWidth, maxWidth} {
@@ -1246,7 +1248,7 @@ func boardAndSidebarRows(t *testing.T, m *Model) (int, int) {
 
 func TestWideAndNarrowLayouts(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio", "table")
+	m := newTestModel(t, "xtableyzi", "table")
 	resize(m, wideWidth, 30)
 	if board, sidebar := boardAndSidebarRows(t, m); sidebar > board {
 		t.Error("a wide window should put the sidebar beside the board")
@@ -1281,7 +1283,7 @@ func TestApplyTheme(t *testing.T) {
 
 func TestCentreBonusIsShown(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "tablexyzio", "table", "able")
+	m := newTestModel(t, "tablexyzi", "table", "able")
 	typeWord(m, "able")
 	m.Update(keyPress("enter"))
 	checkToast(t, m, fmt.Sprintf(`+%d able \o/`, game.Score("able")), "rank up!")
@@ -1292,7 +1294,7 @@ func TestCentreBonusIsShown(t *testing.T) {
 
 func TestHelpMentionsCentreBonus(t *testing.T) {
 	t.Parallel()
-	m := newTestModel(t, "xtableyzio")
+	m := newTestModel(t, "xtableyzi")
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
 	want := fmt.Sprintf("A word that uses the centre letter scores %d bonus points.", game.CentreBonus)
 	if !strings.Contains(m.View(), want) {

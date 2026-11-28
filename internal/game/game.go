@@ -13,7 +13,7 @@ import (
 
 const (
 	// LetterCount is the number of letters dealt for a round.
-	LetterCount = 10
+	LetterCount = 9
 	// MinWordLength is the shortest word that can be played.
 	MinWordLength = 4
 	// PangramBonus is added to the score of a pangram, a word that uses every
