@@ -61,14 +61,15 @@ type Result struct {
 
 // Game is one round: a set of letters and the words found so far.
 type Game struct {
-	letters   []rune
-	letterSet map[rune]struct{}
-	dict      dictionary.Dictionary
-	found     map[string]int
-	score     int
-	answers   []string
-	pangrams  int
-	maxScore  int
+	letters       []rune
+	letterSet     map[rune]struct{}
+	dict          dictionary.Dictionary
+	found         map[string]int
+	score         int
+	answers       []string
+	pangrams      int
+	foundPangrams int
+	maxScore      int
 }
 
 // New starts a round with the given letters. It works out every answer the
@@ -140,9 +141,13 @@ func (g *Game) Submit(word string) Result {
 		return Result{Word: word, Outcome: NotAWord}
 	}
 	points := g.WordScore(word)
+	pangram := g.IsPangram(word)
 	g.found[word] = points
 	g.score += points
-	return Result{Word: word, Outcome: Accepted, Points: points, Pangram: g.IsPangram(word)}
+	if pangram {
+		g.foundPangrams++
+	}
+	return Result{Word: word, Outcome: Accepted, Points: points, Pangram: pangram}
 }
 
 // IsPangram reports whether word can be formed and uses every one of the
@@ -172,15 +177,7 @@ func (g *Game) WordScore(word string) int {
 func (g *Game) PangramCount() int { return g.pangrams }
 
 // FoundPangramCount returns how many pangrams have been scored.
-func (g *Game) FoundPangramCount() int {
-	n := 0
-	for w := range g.found {
-		if g.IsPangram(w) {
-			n++
-		}
-	}
-	return n
-}
+func (g *Game) FoundPangramCount() int { return g.foundPangrams }
 
 // Found returns the words scored so far, sorted.
 func (g *Game) Found() []string {

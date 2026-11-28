@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -591,6 +592,15 @@ func TestPangramIsCelebrated(t *testing.T) {
 	if !strings.Contains(m.View(), "PANGRAM") || !ringShown(m) {
 		t.Error("a small window should still show the pangram banner and the letters")
 	}
+
+	// A repeat scores nothing, so it isn't celebrated again.
+	resize(m, defaultWidth, defaultHeight)
+	typeWord(m, "nightmares")
+	m.Update(keyPress("enter"))
+	checkPreviousWord(t, m, "Previous word: nightmares (0) (╯°□°）╯︵ ┻━┻", "already found")
+	if strings.Contains(m.View(), "PANGRAM") || !strings.Contains(m.View(), "Pangrams: 1 / 1") {
+		t.Error("a repeated pangram should not be celebrated or counted again")
+	}
 }
 
 func TestRoundWithoutPangrams(t *testing.T) {
@@ -608,7 +618,8 @@ func TestHelpMentionsPangramBonus(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio")
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
-	if !strings.Contains(m.View(), "A pangram uses all 10 letters and scores 10 bonus points.") {
+	want := fmt.Sprintf("A pangram uses all %d letters and scores %d bonus points.", game.LetterCount, game.PangramBonus)
+	if !strings.Contains(m.View(), want) {
 		t.Error("help should explain the pangram bonus")
 	}
 }

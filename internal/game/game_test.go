@@ -166,7 +166,10 @@ func TestPangram(t *testing.T) {
 func TestNoPangrams(t *testing.T) {
 	t.Parallel()
 	g := New([]rune("tablexyzio"), dictionary.New("table"))
-	if g.PangramCount() != 0 || g.FoundPangramCount() != 0 || g.MaxScore() != Score("table") {
+	if g.PangramCount() != 0 || g.MaxScore() != Score("table") {
 		t.Errorf("PangramCount = %d, MaxScore = %d; want no pangrams and no bonus", g.PangramCount(), g.MaxScore())
+	}
+	if r := g.Submit("table"); r.Pangram || r.Points != Score("table") || g.FoundPangramCount() != 0 {
+		t.Errorf("table: %+v, FoundPangramCount = %d; want a plain word", r, g.FoundPangramCount())
 	}
 }
