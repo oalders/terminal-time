@@ -15,7 +15,8 @@ const (
 	helpTemplate = `Make English words from %d random letters.
 Each word needs at least %d letters.
 A letter can be used more than once.
-A pangram uses all %d letters and scores %d bonus points.`
+A pangram uses all %d letters and scores %d bonus points.
+Your rank climbs as your share of the maximum score grows.`
 	splashTemplate = `▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
   █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
   █  ▐▛▀▀▘▐▛▀▚▖▐▌  ▐▌  █  ▐▌ ▝▜▌▐▛▀▜▌▐▌         █    █  ▐▌  ▐▌▐▛▀▀▘
@@ -90,6 +91,7 @@ var (
 	badStyle       = lipgloss.NewStyle().Bold(true).Foreground(bad)
 	reasonStyle    = lipgloss.NewStyle().Italic(true).Foreground(warn)
 	pangramStyle   = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
+	rankUpStyle    = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	errorStyle     = lipgloss.NewStyle().Foreground(bad)
 	cursorStyle    = lipgloss.NewStyle().Foreground(accent)
 	smallTileStyle = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
@@ -358,7 +360,7 @@ func (m *Model) scoreboard(l mainLayout) string {
 	return strings.Join(sections, sep)
 }
 
-// stats lists the round's counts. Most rounds have no pangram, so the
+// stats lists the round's counts and rank. Most rounds have no pangram, so the
 // pangram count is left out of those.
 func (m *Model) stats() string {
 	lines := []string{
@@ -367,6 +369,11 @@ func (m *Model) stats() string {
 	}
 	if m.game.PangramCount() > 0 {
 		lines = append(lines, stat("Pangrams", m.game.FoundPangramCount(), m.game.PangramCount()))
+	}
+	lines = append(lines, mutedStyle.Render("Rank: ")+boldStyle.Render(m.game.Rank().Name))
+	if next, need, ok := m.game.NextRank(); ok {
+		lines = append(lines, mutedStyle.Render("Next: ")+boldStyle.Render(next.Name)+
+			mutedStyle.Render(fmt.Sprintf(" in %d", need)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -420,33 +427,50 @@ func (m *Model) inputBox() string {
 	return inputStyle.Render(s)
 }
 
-// styledPreviousWord describes the last submitted word: in green if it
-// scored, with a banner below it for a pangram, and in red with the reason it
-// didn't score in yellow below it.
+// styledPreviousWord describes the last submitted word, in green if it
+// scored and in red if it didn't, with its notes on a line below it.
 func (m *Model) styledPreviousWord() string {
 	if m.last == nil {
 		return ""
 	}
-	head, note := m.previousWordParts()
-	switch {
-	case m.last.Pangram:
-		return goodStyle.Render(head) + "\n" + pangramStyle.Render(note)
-	case m.last.Outcome == game.Accepted:
-		return goodStyle.Render(head)
+	head, notes := m.previousWordParts()
+	s := badStyle.Render(head)
+	if m.last.Outcome == game.Accepted {
+		s = goodStyle.Render(head)
 	}
-	return badStyle.Render(head) + "\n" + reasonStyle.Render(note)
+	if len(notes) == 0 {
+		return s
+	}
+	styled := make([]string, len(notes))
+	for i, n := range notes {
+		styled[i] = n.style.Render(n.text)
+	}
+	return s + "\n" + strings.Join(styled, " ")
+}
+
+// note is a styled remark below the previous word.
+type note struct {
+	text  string
+	style lipgloss.Style
 }
 
 // previousWordParts returns the last submitted word with its points and
-// reaction, and a note: the pangram banner, the reason it didn't score, or
-// nothing.
-func (m *Model) previousWordParts() (string, string) {
+// reaction, and its notes: the reason a word didn't score, or for one that
+// did, a pangram banner, a new rank, both or neither.
+func (m *Model) previousWordParts() (string, []note) {
 	if m.last == nil {
-		return "", ""
+		return "", nil
 	}
 	head := fmt.Sprintf("Previous word: %s (%d) %s", m.last.Word, m.last.Points, reactions[m.last.Outcome])
-	if m.last.Pangram {
-		return head, pangramBanner
+	if m.last.Outcome != game.Accepted {
+		return head, []note{{reasons[m.last.Outcome], reasonStyle}}
 	}
-	return head, reasons[m.last.Outcome]
+	var notes []note
+	if m.last.Pangram {
+		notes = append(notes, note{pangramBanner, pangramStyle})
+	}
+	if m.last.RankUp {
+		notes = append(notes, note{"rank up!", rankUpStyle})
+	}
+	return head, notes
 }

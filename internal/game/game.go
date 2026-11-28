@@ -57,6 +57,8 @@ type Result struct {
 	Points int
 	// Pangram is set when an Accepted word uses every letter.
 	Pangram bool
+	// RankUp is set when an Accepted word lifts the score to a higher Rank.
+	RankUp bool
 }
 
 // Game is one round: a set of letters and the words found so far.
@@ -140,6 +142,7 @@ func (g *Game) Submit(word string) Result {
 	if !g.CanForm(word) || !g.dict.Contains(word) {
 		return Result{Word: word, Outcome: NotAWord}
 	}
+	rankBefore := RankIndex(g.score, g.maxScore)
 	points := g.WordScore(word)
 	pangram := g.IsPangram(word)
 	g.found[word] = points
@@ -147,7 +150,10 @@ func (g *Game) Submit(word string) Result {
 	if pangram {
 		g.foundPangrams++
 	}
-	return Result{Word: word, Outcome: Accepted, Points: points, Pangram: pangram}
+	return Result{
+		Word: word, Outcome: Accepted, Points: points, Pangram: pangram,
+		RankUp: RankIndex(g.score, g.maxScore) > rankBefore,
+	}
 }
 
 // IsPangram reports whether word can be formed and uses every one of the
