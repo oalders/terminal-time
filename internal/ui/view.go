@@ -2,11 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/oalders/terminal-time/internal/game"
 )
@@ -27,39 +27,47 @@ Your rank climbs as your share of the maximum score grows.`
 	defaultWidth  = 120
 	defaultHeight = 40
 	// Below this the layout can't fit, so View asks for a bigger terminal.
-	minWidth  = 72
+	minWidth  = 44
 	minHeight = 20
 	// Beyond this the layout stops growing and is centred in the window.
 	maxWidth  = 110
 	maxHeight = 36
+	// From this width the board and the sidebar sit side by side; below it
+	// they are stacked.
+	wideWidth = 80
 
+	headerHeight = 1
 	footerHeight = 1
 	// paneBorder is the width or height a rounded border adds to a pane.
 	paneBorder = 2
-	// rightPaneWidth is the found-words pane, border included.
-	rightPaneWidth   = 32
-	scoreColumnWidth = 5
-	// cellPadding is the padding on each side of a table cell.
-	cellPadding = 1
+	// sidebarWidth is the found-words pane in the wide layout, border
+	// included.
+	sidebarWidth = 34
+	// minSidebarHeight is the shortest the stacked layout lets the sidebar
+	// be, border included: room for its title and one line of words.
+	minSidebarHeight = 4
+	// columnGap separates the sidebar's columns of words.
+	columnGap = 2
 
-	// inputWidth holds a word at maxInputLength and the cursor after it, so
-	// the input box never wraps.
-	inputWidth = maxInputLength + 1
-	// inputPadding is the input box's padding, one cell on each side.
-	inputPadding     = 2
-	maxProgressWidth = 48
+	// inputWidth is the cells for the word being typed and the cursor. A
+	// longer word shows its end, so the box keeps its size.
+	inputWidth = 20
+	// tileGap is the least space between the input box and a side tile.
+	tileGap        = 2
+	smallTileGap   = 1
+	maxLadderWidth = 48
 	// helpKeyGap separates the keys from their descriptions in the help text.
 	helpKeyGap = 2
 )
 
-// The letter tiles form a ring: a full top and a full bottom row, and side
-// rows with a tile at each end. ringSlots must equal game.LetterCount; the two
-// array declarations below stop the build if they differ.
+// The letter tiles form a ring around the input box: a full top and bottom
+// row, and a tile on each side of the box. ringSlots must equal
+// game.LetterCount; the two array declarations below stop the build if they
+// differ.
 const (
-	ringEdgeTiles = 3
-	ringSideRows  = 2
-	sideRowTiles  = 2
-	ringSlots     = 2*ringEdgeTiles + sideRowTiles*ringSideRows
+	ringEdgeTiles = 4
+	ringSideTiles = 2
+	ringSlots     = 2*ringEdgeTiles + ringSideTiles
 )
 
 var (
@@ -67,41 +75,36 @@ var (
 	_ [game.LetterCount - ringSlots]struct{}
 )
 
-// The palette. Each colour has a light and a dark terminal variant.
-var (
-	accent = lipgloss.AdaptiveColor{Light: "#5B3FC4", Dark: "#B9A3FF"}
-	subtle = lipgloss.AdaptiveColor{Light: "#C9C2E3", Dark: "#4E4670"}
-	muted  = lipgloss.AdaptiveColor{Light: "#6E6A80", Dark: "#9A96AE"}
-	good   = lipgloss.AdaptiveColor{Light: "#1A7F37", Dark: "#56D364"}
-	bad    = lipgloss.AdaptiveColor{Light: "#B42318", Dark: "#F47067"}
-	warn   = lipgloss.AdaptiveColor{Light: "#9A6700", Dark: "#E3B341"}
-	tileBg = lipgloss.AdaptiveColor{Light: "#E7E1FB", Dark: "#352D5C"}
-	tileFg = lipgloss.AdaptiveColor{Light: "#3A2A8C", Dark: "#EDE7FF"}
-)
-
 var (
 	paneStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(subtle).
 			Padding(0, 1)
-	titleStyle     = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	mutedStyle     = lipgloss.NewStyle().Foreground(muted)
-	boldStyle      = lipgloss.NewStyle().Bold(true)
-	goodStyle      = lipgloss.NewStyle().Bold(true).Foreground(good)
-	badStyle       = lipgloss.NewStyle().Bold(true).Foreground(bad)
-	reasonStyle    = lipgloss.NewStyle().Italic(true).Foreground(warn)
-	pangramStyle   = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
-	rankUpStyle    = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	errorStyle     = lipgloss.NewStyle().Foreground(bad)
-	cursorStyle    = lipgloss.NewStyle().Foreground(accent)
-	smallTileStyle = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
-	bigTileStyle   = smallTileStyle.UnsetBackground().Border(lipgloss.RoundedBorder()).BorderForeground(accent)
+	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(headerFg).Background(headerBg).Padding(0, 1)
+	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	mutedStyle  = lipgloss.NewStyle().Foreground(muted)
+	boldStyle   = lipgloss.NewStyle().Bold(true)
+	goodStyle   = lipgloss.NewStyle().Bold(true).Foreground(good)
+	badStyle    = lipgloss.NewStyle().Bold(true).Foreground(bad)
+	reasonStyle = lipgloss.NewStyle().Italic(true).Foreground(warn)
+	// pangramStyle marks the pangram banner; pangramWordStyle a pangram in
+	// the sidebar.
+	pangramStyle     = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
+	pangramWordStyle = lipgloss.NewStyle().Bold(true).Foreground(warn)
+	latestStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	rankUpStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	errorStyle       = lipgloss.NewStyle().Foreground(bad)
+	cursorStyle      = lipgloss.NewStyle().Foreground(accent)
+	filledStyle      = lipgloss.NewStyle().Foreground(accent)
+	emptyStyle       = lipgloss.NewStyle().Foreground(subtle)
+	smallTileStyle   = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
+	bigTileStyle     = smallTileStyle.UnsetBackground().Border(lipgloss.RoundedBorder()).BorderForeground(accent)
 	// Width includes the padding, but not the border.
 	inputStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(accent).
 			Padding(0, 1).
-			Width(inputWidth + inputPadding)
+			Width(inputWidth + 2) //nolint:mnd // The padding on each side.
 )
 
 var reactions = map[game.Outcome]string{
@@ -114,8 +117,8 @@ var reactions = map[game.Outcome]string{
 // pangramBanner celebrates a pangram below the previous word.
 var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
 
-// pangramMark precedes a pangram in the found-words table. It goes first so
-// that the table cutting a long word short never hides it.
+// pangramMark precedes a pangram in the sidebar. ★ is three bytes but one
+// cell wide, so widths are measured with lipgloss.Width rather than len.
 const pangramMark = "★ "
 
 // reasons says why a word didn't score. Accepted has none.
@@ -129,8 +132,9 @@ var reasons = map[game.Outcome]string{
 // footer shows these bindings but nothing matches keys against them.
 var (
 	mainKeys = []key.Binding{
+		hint(keyEnter, "submit"),
 		hint("ctrl+s", "shuffle"),
-		hint("ctrl+n", "new game"),
+		hint("ctrl+n", "new"),
 		hint("ctrl+h", "help"),
 		hint("ctrl+q", "quit"),
 	}
@@ -153,24 +157,6 @@ func hint(keys, desc string) key.Binding {
 	return key.NewBinding(key.WithKeys(keys), key.WithHelp(keys, desc))
 }
 
-// newHistoryTable returns an empty found-words table. resize sets its columns
-// and height.
-func newHistoryTable() table.Model {
-	return table.New(
-		table.WithStyles(table.Styles{
-			Header: lipgloss.NewStyle().
-				Bold(true).
-				Foreground(muted).
-				BorderStyle(lipgloss.NormalBorder()).
-				BorderBottom(true).
-				BorderForeground(subtle).
-				Padding(0, cellPadding),
-			Cell:     lipgloss.NewStyle().Padding(0, cellPadding),
-			Selected: lipgloss.NewStyle().Bold(true).Foreground(accent),
-		}),
-	)
-}
-
 // frame is the size of the layout: the window, clamped to maxWidth and
 // maxHeight.
 type frame struct {
@@ -181,25 +167,14 @@ func (m *Model) frame() frame {
 	return frame{width: min(m.width, maxWidth), height: min(m.height, maxHeight)}
 }
 
+// paneHeight is the room for a page between the footer and, on the main
+// page, the header.
 func (f frame) paneHeight() int { return f.height - footerHeight }
-func (f frame) leftWidth() int  { return f.width - rightPaneWidth }
+func (f frame) bodyHeight() int { return f.paneHeight() - headerHeight }
+func (f frame) wide() bool      { return f.width >= wideWidth }
 
 // innerWidth is the room for content in a pane width w wide.
 func innerWidth(w int) int { return w - paneStyle.GetHorizontalFrameSize() }
-
-// resize fits the found-words table and the progress bar to the window.
-func (m *Model) resize() {
-	f := m.frame()
-	inner := innerWidth(rightPaneWidth)
-	m.history.SetColumns([]table.Column{
-		// Two columns, each padded on both sides.
-		{Title: "Word", Width: inner - scoreColumnWidth - 4*cellPadding},
-		{Title: "Score", Width: scoreColumnWidth},
-	})
-	m.history.SetHeight(max(f.paneHeight()-paneBorder, 0))
-	m.progress.Width = min(innerWidth(f.leftWidth()), maxProgressWidth)
-	m.footer.Width = f.width
-}
 
 // tooSmall reports whether the window is below the minimum size.
 func (m *Model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
@@ -256,8 +231,9 @@ func (m *Model) splashView() string {
 	}
 	body := m.helpText() + "\n\n" + titleStyle.Render(postfix)
 	content := block(titleStyle.Render(splashTemplate)) + "\n\n" + body
-	// Drop the banner when the window is too short for it.
-	if lipgloss.Height(content) > m.frame().paneHeight()-paneBorder {
+	// Drop the banner when the window is too small for it.
+	f := m.frame()
+	if lipgloss.Height(centre(innerWidth(f.width), content)) > f.paneHeight()-paneBorder {
 		content = titleStyle.Render(title) + "\n\n" + body
 	}
 	return m.place(m.singlePane(content), keys)
@@ -266,9 +242,33 @@ func (m *Model) splashView() string {
 // place stacks the page above its key-hint footer and centres both in the
 // window.
 func (m *Model) place(page string, keys []key.Binding) string {
-	footer := m.footer.ShortHelpView(keys)
+	footer := m.footerView(keys)
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center,
 		lipgloss.JoinVertical(lipgloss.Center, page, footer))
+}
+
+// footerView renders as many of keys as fit in the frame. help.Model cuts
+// the list at its Width only when an ellipsis fits too, and otherwise
+// renders every key, so the footer's Width stays 0 and keys that don't fit
+// are dropped here.
+// The first and the last keys (submit and quit on the main page) matter
+// most, so the ones before the last go first. When only those two are left
+// and still don't fit, the last goes, then the first.
+func (m *Model) footerView(keys []key.Binding) string {
+	keys = slices.Clone(keys)
+	for {
+		v := m.footer.ShortHelpView(keys)
+		if lipgloss.Width(v) <= m.frame().width || len(keys) == 0 {
+			return v
+		}
+		// Drop the key before the last. With two keys or fewer, that would
+		// be the first, so drop the last instead.
+		drop := max(len(keys)-2, 0) //nolint:mnd // the one before the last
+		if drop == 0 {
+			drop = len(keys) - 1
+		}
+		keys = slices.Delete(keys, drop, drop+1)
+	}
 }
 
 // singlePane renders content centred in one pane as wide as the frame.
@@ -282,16 +282,20 @@ func (m *Model) singlePane(content string) string {
 // last lines, because Height only pads and a taller pane would overflow the
 // window.
 func centredPane(width, height int, content string) string {
-	inner := height - paneBorder
-	lines := strings.Split(centre(innerWidth(width), content), "\n")
-	if len(lines) > inner {
-		lines = lines[:max(inner, 0)]
-	}
 	return paneStyle.
 		Width(width - paneBorder).
-		Height(inner).
+		Height(height - paneBorder).
 		AlignVertical(lipgloss.Center).
-		Render(strings.Join(lines, "\n"))
+		Render(cutLines(centre(innerWidth(width), content), height-paneBorder))
+}
+
+// cutLines keeps at most n lines of s.
+func cutLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[:max(n, 0)]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // centre wraps s to width and centres each line.
@@ -307,87 +311,95 @@ func centre(width int, s string) string {
 // lines aligned with each other.
 func block(s string) string { return lipgloss.NewStyle().Width(lipgloss.Width(s)).Render(s) }
 
-// mainLayout is one way to arrange the main page. mainView uses the first
-// that fits the window.
-type mainLayout struct {
+// boardLayout is one way to arrange the board. mainView uses the first that
+// fits.
+type boardLayout struct {
 	bigTiles bool
-	spacious bool // a title, and blank lines between sections
+	spacious bool // blank lines between sections
 }
 
-var mainLayouts = []mainLayout{{bigTiles: true, spacious: true}, {bigTiles: true}, {}}
+var boardLayouts = []boardLayout{{bigTiles: true, spacious: true}, {bigTiles: true}, {}}
 
+// mainView renders the header, then the board and the sidebar side by side
+// in a wide window or stacked in a narrow one. The board takes the first of
+// boardLayouts that fits, or the last if none does.
 func (m *Model) mainView() string {
 	f := m.frame()
-	innerHeight := f.paneHeight() - paneBorder
+	body := f.bodyHeight()
 
-	var left string
-	for _, l := range mainLayouts {
-		left = m.scoreboard(l)
-		// The pane wraps long lines, so measure the content wrapped.
-		if lipgloss.Height(centre(innerWidth(f.leftWidth()), left)) <= innerHeight {
-			break
+	var page string
+	if f.wide() {
+		boardWidth := f.width - sidebarWidth
+		var content string
+		for _, l := range boardLayouts {
+			// The pane wraps long lines, so measure the content wrapped.
+			content = m.board(l, innerWidth(boardWidth))
+			if lipgloss.Height(centre(innerWidth(boardWidth), content)) <= body-paneBorder {
+				break
+			}
 		}
+		page = lipgloss.JoinHorizontal(lipgloss.Top,
+			centredPane(boardWidth, body, content),
+			m.sidebar(sidebarWidth, body))
+	} else {
+		var content string
+		var boardHeight int
+		for _, l := range boardLayouts {
+			content = m.board(l, innerWidth(f.width))
+			boardHeight = lipgloss.Height(centre(innerWidth(f.width), content)) + paneBorder
+			if body-boardHeight >= minSidebarHeight {
+				break
+			}
+		}
+		boardHeight = min(boardHeight, body-minSidebarHeight)
+		page = lipgloss.JoinVertical(lipgloss.Left,
+			centredPane(f.width, boardHeight, content),
+			m.sidebar(f.width, body-boardHeight))
 	}
-
-	leftPane := centredPane(f.leftWidth(), f.paneHeight(), left)
-	rightPane := paneStyle.
-		Width(rightPaneWidth - paneBorder).
-		Height(innerHeight).
-		Render(m.history.View())
-	return m.place(lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane), mainKeys)
+	return m.place(lipgloss.JoinVertical(lipgloss.Left, m.header(f.width), page), mainKeys)
 }
 
-func (m *Model) scoreboard(l mainLayout) string {
-	progressPercent := 0.0
-	if m.game.MaxScore() > 0 {
-		progressPercent = float64(m.game.Score()) / float64(m.game.MaxScore())
+// header is a bar with the title, the rank and the score. The title goes
+// first when the bar is too narrow for all three.
+func (m *Model) header(width int) string {
+	inner := width - headerStyle.GetHorizontalFrameSize()
+	rank := m.game.Rank().Name
+	score := fmt.Sprintf("Score %d / %d", m.game.Score(), m.game.MaxScore())
+	left, minGap := title, 1
+	if lipgloss.Width(left)+lipgloss.Width(rank)+lipgloss.Width(score)+2*minGap > inner {
+		left, minGap = "", 0
 	}
+	// Centre the rank in the bar, unless the title or the score is in the way.
+	free := inner - lipgloss.Width(left) - lipgloss.Width(rank) - lipgloss.Width(score)
+	leftGap := min(max((inner-lipgloss.Width(rank))/2-lipgloss.Width(left), minGap), free-1)
+	line := left + strings.Repeat(" ", max(leftGap, 0)) + rank + strings.Repeat(" ", max(free-leftGap, 1)) + score
+	return headerStyle.Width(width).MaxWidth(width).Render(line)
+}
 
+// board is the ring of letters around the input, the previous word and the
+// rank ladder.
+func (m *Model) board(l boardLayout, width int) string {
 	sections := []string{
 		m.ring(l.bigTiles),
-		m.inputBox() + "\n" + m.styledPreviousWord(),
-		block(m.stats()),
-		m.progress.ViewAs(progressPercent),
+		m.styledPreviousWord(),
+		m.ladder(min(width, maxLadderWidth)),
 	}
 	if m.answerErr != nil {
 		sections = append(sections, errorStyle.Render(fmt.Sprintf("Error %v", m.answerErr)))
 	}
 	sep := "\n"
 	if l.spacious {
-		sections = append([]string{titleStyle.Render(title)}, sections...)
 		sep = "\n\n"
 	}
 	return strings.Join(sections, sep)
 }
 
-// stats lists the round's counts and rank. Most rounds have no pangram, so the
-// pangram count is left out of those.
-func (m *Model) stats() string {
-	lines := []string{
-		stat("Words found", m.game.FoundCount(), m.game.AnswerCount()),
-		stat("Total score", m.game.Score(), m.game.MaxScore()),
-	}
-	if m.game.PangramCount() > 0 {
-		lines = append(lines, stat("Pangrams", m.game.FoundPangramCount(), m.game.PangramCount()))
-	}
-	lines = append(lines, mutedStyle.Render("Rank: ")+boldStyle.Render(m.game.Rank().Name))
-	if next, need, ok := m.game.NextRank(); ok {
-		lines = append(lines, mutedStyle.Render("Next: ")+boldStyle.Render(next.Name)+
-			mutedStyle.Render(fmt.Sprintf(" in %d", need)))
-	}
-	return strings.Join(lines, "\n")
-}
-
-func stat(label string, n, of int) string {
-	return mutedStyle.Render(label+": ") + boldStyle.Render(fmt.Sprintf("%d / %d", n, of))
-}
-
-// ring draws the letters as tiles in a ring. Big tiles have a border; small
-// ones are a coloured block.
+// ring draws the letters as tiles around the input box. Big tiles have a
+// border; small ones are a coloured block.
 func (m *Model) ring(big bool) string {
-	style, gap := smallTileStyle, " "
+	style, gap := smallTileStyle, smallTileGap
 	if big {
-		style, gap = bigTileStyle, "  "
+		style, gap = bigTileStyle, tileGap
 	}
 	letters := m.game.Letters()
 	tiles := make([]string, len(letters))
@@ -395,51 +407,250 @@ func (m *Model) ring(big bool) string {
 		tiles[i] = style.Render(strings.ToUpper(string(r)))
 	}
 
-	row := func(t []string) string {
-		var parts []string
-		for i, tile := range t {
-			if i > 0 {
-				parts = append(parts, gap)
-			}
-			parts = append(parts, tile)
-		}
-		return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
-	}
-
-	top := row(tiles[:ringEdgeTiles])
-	rows := []string{top}
-	// A side row is a tile at each end with a hole between them.
-	hole := strings.Repeat(" ", lipgloss.Width(top)-sideRowTiles*lipgloss.Width(tiles[0]))
-	for i := range ringSideRows {
-		j := ringEdgeTiles + sideRowTiles*i
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, tiles[j], hole, tiles[j+1]))
-	}
-	rows = append(rows, row(tiles[ringEdgeTiles+sideRowTiles*ringSideRows:]))
-	return lipgloss.JoinVertical(lipgloss.Left, rows...)
+	input := m.inputBox()
+	space := strings.Repeat(" ", gap)
+	middle := lipgloss.JoinHorizontal(lipgloss.Center,
+		tiles[ringEdgeTiles], space, input, space, tiles[ringEdgeTiles+1])
+	width := lipgloss.Width(middle)
+	top := spread(width, tiles[:ringEdgeTiles])
+	bottom := spread(width, tiles[ringEdgeTiles+ringSideTiles:])
+	return lipgloss.JoinVertical(lipgloss.Left, top, middle, bottom)
 }
 
-// inputBox shows what the player has typed, followed by a cursor.
+// spread lays tiles out in a row width cells wide, the first and the last at
+// the ends and the rest evenly between them.
+func spread(width int, tiles []string) string {
+	used := 0
+	for _, t := range tiles {
+		used += lipgloss.Width(t)
+	}
+	free := max(width-used, 0)
+	gaps := len(tiles) - 1
+	parts := make([]string, 0, 2*len(tiles)) //nolint:mnd // A tile and a gap each.
+	for i, t := range tiles {
+		if i > 0 {
+			// Share the free cells out so the gaps differ by at most one.
+			n := free*i/gaps - free*(i-1)/gaps
+			parts = append(parts, strings.Repeat(" ", n))
+		}
+		parts = append(parts, t)
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+}
+
+// inputBox shows what the player has typed, followed by a cursor. A word too
+// long for the box shows its end, after an ellipsis.
 func (m *Model) inputBox() string {
-	s := boldStyle.Render(m.input) + cursorStyle.Render("▌")
+	shown := m.input
+	if room := inputWidth - 1; len(shown) > room {
+		shown = "…" + shown[len(shown)-room+1:]
+	}
+	s := boldStyle.Render(shown) + cursorStyle.Render("▌")
 	if m.input == "" {
 		s += mutedStyle.Render("type a word")
 	}
 	return inputStyle.Render(s)
 }
 
+// ladder draws the rank ladder: a bar width cells wide, filled to the share
+// of the maximum score, with a marker at each rank's threshold, and a label
+// below it with the rank and the points to the next one.
+func (m *Model) ladder(width int) string {
+	// Every marker needs a cell of its own.
+	width = max(width, len(game.Ranks()))
+	share := 0.0
+	if m.game.MaxScore() > 0 {
+		share = float64(m.game.Score()) / float64(m.game.MaxScore())
+	}
+	filled := int(share * float64(width))
+	cells := make([]string, width)
+	for i := range cells {
+		if i < filled {
+			cells[i] = filledStyle.Render("━")
+		} else {
+			cells[i] = emptyStyle.Render("─")
+		}
+	}
+	reached := game.RankIndex(m.game.Score(), m.game.MaxScore())
+	positions := markerPositions(width)
+	for i, pos := range positions {
+		if i <= reached && m.game.MaxScore() > 0 {
+			cells[pos] = filledStyle.Render("◆")
+		} else {
+			cells[pos] = emptyStyle.Render("◇")
+		}
+	}
+
+	// The header shows the rank too, so a narrow ladder drops it first.
+	label := boldStyle.Render(m.game.Rank().Name)
+	if next, need, ok := m.game.NextRank(); ok {
+		toNext := fmt.Sprintf("%d to %s", need, next.Name)
+		if full := label + mutedStyle.Render(" · ") + toNext; lipgloss.Width(full) <= width {
+			label = full
+		} else {
+			label = toNext
+		}
+	}
+	label = lipgloss.NewStyle().MaxWidth(width).Render(label)
+	// Put the label under the current rank's marker, as far as it fits.
+	offset := min(max(positions[reached]-lipgloss.Width(label)/2, 0), max(width-lipgloss.Width(label), 0))
+	return block(strings.Join(cells, "") + "\n" + strings.Repeat(" ", offset) + label)
+}
+
+// markerPositions returns the cell of each rank's marker on a ladder width
+// cells wide. Close thresholds would share a cell on a narrow ladder, so each
+// marker is at least one cell after the last.
+func markerPositions(width int) []int {
+	const full = 100
+	ranks := game.Ranks()
+	positions := make([]int, len(ranks))
+	for i, r := range ranks {
+		positions[i] = r.Percent * (width - 1) / full
+		if i > 0 {
+			positions[i] = min(max(positions[i], positions[i-1]+1), width-1)
+		}
+	}
+	return positions
+}
+
+// sidebar renders the found words in a pane width by height cells, border
+// included.
+func (m *Model) sidebar(width, height int) string {
+	lines := m.foundLines(innerWidth(width), height-paneBorder)
+	return paneStyle.
+		Width(width - paneBorder).
+		Height(height - paneBorder).
+		Render(strings.Join(lines, "\n"))
+}
+
+// foundLines lists the found words for the sidebar in at most height lines
+// width cells wide: a count, then a group per word length, longest first,
+// each with its count and its words in alphabetical columns. Words that
+// don't fit are counted on the last line.
+func (m *Model) foundLines(width, height int) []string {
+	lines := []string{mutedStyle.Render("Words ") +
+		boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundCount(), m.game.AnswerCount()))}
+	if m.game.PangramCount() > 0 {
+		pangrams := mutedStyle.Render("Pangrams ") +
+			boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundPangramCount(), m.game.PangramCount()))
+		// Big counts don't fit side by side in the sidebar.
+		if both := lines[0] + "  " + pangrams; lipgloss.Width(both) <= width {
+			lines[0] = both
+		} else {
+			lines = append(lines, pangrams)
+		}
+	}
+	// words[i] is how many words lines[i] shows.
+	words := make([]int, len(lines))
+
+	byLength := map[int][]string{}
+	for _, w := range m.game.Found() {
+		byLength[len(w)] = append(byLength[len(w)], w)
+	}
+	lengths := make([]int, 0, len(byLength))
+	for n := range byLength {
+		lengths = append(lengths, n)
+	}
+	slices.Sort(lengths)
+	slices.Reverse(lengths)
+
+	for _, n := range lengths {
+		group := byLength[n]
+		lines = append(lines, "", mutedStyle.Render(fmt.Sprintf("%d letters · %d", n, len(group))))
+		words = append(words, 0, 0)
+		for _, row := range m.columns(group, width) {
+			lines = append(lines, row.text)
+			words = append(words, row.words)
+		}
+	}
+	// The pane would wrap a line that is too wide and outgrow its height.
+	for i, l := range lines {
+		lines[i] = lipgloss.NewStyle().MaxWidth(width).Render(l)
+	}
+	if len(lines) <= height {
+		return lines
+	}
+
+	keep := max(height-1, 0)
+	// Don't end on a group's heading or the blank line before it.
+	for keep > 1 && words[keep-1] == 0 {
+		keep--
+	}
+	hidden := 0
+	for _, n := range words[keep:] {
+		hidden += n
+	}
+	lines = lines[:keep]
+	if hidden > 0 && height > 0 {
+		lines = append(lines, mutedStyle.Render(fmt.Sprintf("+%d more", hidden)))
+	}
+	return lines
+}
+
+type wordRow struct {
+	text  string
+	words int
+}
+
+// columns lays words out in as many columns as fit in width, filling each
+// column top to bottom so they read alphabetically down the columns.
+func (m *Model) columns(words []string, width int) []wordRow {
+	labels := make([]string, len(words))
+	colWidth := 0
+	for i, w := range words {
+		labels[i] = w
+		if m.game.IsPangram(w) {
+			labels[i] = pangramMark + w
+		}
+		colWidth = max(colWidth, lipgloss.Width(labels[i]))
+	}
+	cols := max((width+columnGap)/(colWidth+columnGap), 1)
+	rows := (len(words) + cols - 1) / cols
+
+	out := make([]wordRow, rows)
+	for r := range rows {
+		var b strings.Builder
+		for c := range cols {
+			i := c*rows + r
+			if i >= len(words) {
+				break
+			}
+			if c > 0 {
+				b.WriteString(strings.Repeat(" ", columnGap))
+			}
+			b.WriteString(m.wordStyle(words[i]).Render(labels[i]))
+			if c < cols-1 && i+rows < len(words) {
+				b.WriteString(strings.Repeat(" ", colWidth-lipgloss.Width(labels[i])))
+			}
+			out[r].words++
+		}
+		out[r].text = b.String()
+	}
+	return out
+}
+
+// wordStyle highlights the latest word scored and marks pangrams.
+func (m *Model) wordStyle(word string) lipgloss.Style {
+	switch {
+	case m.last != nil && m.last.Outcome == game.Accepted && word == m.last.Word:
+		return latestStyle
+	case m.game.IsPangram(word):
+		return pangramWordStyle
+	}
+	return lipgloss.NewStyle()
+}
+
 // styledPreviousWord describes the last submitted word, in green if it
-// scored and in red if it didn't, with its notes on a line below it.
+// scored and in red if it didn't, with its notes on a line below it. Before
+// the first word it is two blank lines, so the board doesn't jump.
 func (m *Model) styledPreviousWord() string {
 	if m.last == nil {
-		return ""
+		return "\n"
 	}
 	head, notes := m.previousWordParts()
 	s := badStyle.Render(head)
 	if m.last.Outcome == game.Accepted {
 		s = goodStyle.Render(head)
-	}
-	if len(notes) == 0 {
-		return s
 	}
 	styled := make([]string, len(notes))
 	for i, n := range notes {

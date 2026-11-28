@@ -11,13 +11,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `main.go`: parses flags and wires `ui.New(dictionary.Load, answerFile)` into a `tea.Program`.
 - `internal/dictionary`: loading and looking up the word list. No Bubble Tea imports.
 - `internal/game`: the rules and the state of one round. No Bubble Tea imports, so it is tested without a model.
-- `internal/ui`: the Bubble Tea model (`model.go`), rendering and styles (`view.go`) and writing the answer file (`wordlist.go`).
+- `internal/ui`: the Bubble Tea model (`model.go`), rendering and styles (`view.go`), the palette (`theme.go`) and writing the answer file (`wordlist.go`).
 
 ## Commands
 
 ```sh
 go run .                # play the game (needs an interactive terminal)
 go run . -answers FILE  # also write the round's possible words to FILE, overwritten each round
+go run . -theme dark    # force the light or dark palette (default auto)
 go build ./...
 precious lint --all     # golangci-lint (.golangci.yml) + gofumpt + go.mod tidiness check
 precious tidy --all     # apply gofumpt and golangci-lint --fix
@@ -26,7 +27,7 @@ go test ./...                               # all tests
 go test -run TestSubmit ./internal/game     # a single test
 ```
 
-Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` builds a model with fixed letters and a small in-memory dictionary, so tests don't need aspell or a TTY. Because `paralleltest` and `thelper` are enabled, tests must call `t.Parallel()` and helpers must call `t.Helper()`. A test that calls `t.Setenv` can't call `t.Parallel()`; `paralleltest` already allows that, so it needs no `//nolint`.
+Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` builds a model with fixed letters and a small in-memory dictionary, so tests don't need aspell or a TTY. Because `paralleltest` and `thelper` are enabled, tests must call `t.Parallel()` and helpers must call `t.Helper()`. A test that changes process-wide state can't call `t.Parallel()`: `paralleltest` already allows one that calls `t.Setenv`; others, like `TestApplyTheme`, need `//nolint:paralleltest`.
 
 `.golangci.yml` uses the golangci-lint v2 config format. Its `gci` formatter wants this module's imports in the same group as third-party ones; `precious tidy --all` fixes the order.
 
@@ -37,13 +38,14 @@ CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, wit
 ## Architecture
 
 - **Pages:** `Model.page` selects one of `splashPage`, `mainPage`, `helpPage` or `confirmationPage`. `Update` and `View` both switch on it. `ctrl+c` and `ctrl+q` quit from any page.
-- **Rounds:** `startRound(letters)` replaces the `*game.Game`, clears the input and the last result, and builds a fresh found-words table so the cursor resets. `newRound()` calls it with `game.RandomLetters`; tests call it directly with fixed letters.
+- **Rounds:** `startRound(letters)` replaces the `*game.Game`, clears the input and the last result. `newRound()` calls it with `game.RandomLetters`; tests call it directly with fixed letters.
 - **Dictionary:** `Init()` returns a command that calls the `Loader` passed to `ui.New` and sends the result to `Update` as a `dictionaryLoadedMsg`. `dictionary.Load` runs `aspell -d en_US dump master` directly (no shell) and falls back to `/usr/share/dict/words` if aspell fails or yields no usable words. Both go through `dictionary.Parse`, which keeps only words made of the lowercase letters a to z, so proper nouns, possessives and accented words are dropped. The splash page ignores key presses until the dictionary is set, because a round needs it. If loading fails, the program quits and `main` prints `Model.Err()` once the terminal is restored.
 - **Word rules** (`internal/game`): `CanForm` checks letter membership, not counts, on purpose, because letters can be reused within a word (the game is inspired by the NYT Spelling Bee). A word scores once; see `Submit` and `Outcome` in `game.go`.
-- **Pangrams:** a word using every letter scores `PangramBonus` extra; see `IsPangram` and `WordScore`. `Score` is letter values only, so use `WordScore` for what a word is worth in a round. `MaxScore`, `Points` and `Result.Points` already include the bonus, so the UI must not add it again. The main view lists the pangram count only in a round that has one (`stats()` in `view.go`).
-- **Ranks:** `internal/game/rank.go` holds the ladder (`ranks`, each with a `Percent` of `MaxScore`); its doc comments cover rounding and a `MaxScore` of 0. The main view shows `Rank()` and `NextRank()` in `stats()`. Rank names are our own; keep NYT Spelling Bee names out (`TestRankLadder` checks).
+- **Pangrams:** a word using every letter scores `PangramBonus` extra; see `IsPangram` and `WordScore`. `Score` is letter values only, so use `WordScore` for what a word is worth in a round. `MaxScore`, `Points` and `Result.Points` already include the bonus, so the UI must not add it again. The sidebar counts pangrams only in a round that has one (`foundLines` in `view.go`).
+- **Ranks:** `internal/game/rank.go` holds the ladder (`ranks`, each with a `Percent` of `MaxScore`); its doc comments cover rounding and a `MaxScore` of 0. The header shows `Rank()`; `ladder()` in `view.go` draws a marker per rank and labels the current one with `NextRank()`. Rank names are our own; keep NYT Spelling Bee names out (`TestRankLadder` checks).
 - **Previous word:** `previousWordParts()` in `view.go` gives a reaction (`reactions`) for each `Outcome` and notes for the line below it: `reasons[outcome]` if the word didn't score. A scored word gets `pangramBanner` if `Result.Pangram` and "rank up!" if `Result.RankUp`, so it may get both or neither. `styledPreviousWord` styles each note. A new `Outcome` needs a `reactions` entry and, unless it scores, a `reasons` entry; a missing reaction renders as an empty string and a missing reason as an empty line.
-- **Found-words table:** `refreshHistory` rebuilds the table's rows in `Update` after a round starts or a word is submitted, marking pangrams with `pangramMark`. `View` only renders it.
+- **Found words:** the sidebar is rendered from `game.Found()` on every `View`; see `foundLines`. Pad cells with `lipgloss.Width`, never `len`, because `pangramMark` (`★`) is multi-byte.
 - **Answer file:** with `-answers FILE`, `startRound` writes every answer to FILE. A failed write doesn't stop the round and is shown in the main view, not printed; see the comment in `startRound`.
-- **Layout:** `Update` stores the size from each `tea.WindowSizeMsg` and calls `Model.resize`, which sizes the found-words table and progress bar; `startRound` calls it too, for the fresh table. Until the first message, `New` assumes `defaultWidth`×`defaultHeight`, so a test that sends no `tea.WindowSizeMsg` (the `resize(m, w, h)` test helper) gets that size. The layout (`frame`) grows with the window up to `maxWidth`×`maxHeight` and `Model.place` centres the page and its footer in a bigger window. Below `minWidth`×`minHeight`, `View` asks for a bigger terminal. The main page is a centred scoreboard pane beside a fixed-width (`rightPaneWidth`) table pane; `mainView` picks the first of `mainLayouts` that fits, dropping the title and blank lines, then the big tiles. Every page except the too-small-terminal message has a key-hint footer. `centredPane`, used by every pane but the found-words table, cuts overflowing bottom lines, so on the main page a long answer file error, the last section, is lost first. Colours are `lipgloss.AdaptiveColor`s, so they work on light and dark terminals.
+- **Layout:** `Update` stores each `tea.WindowSizeMsg` size; `View` lays out from it. Until the first message, `New` assumes `defaultWidth`×`defaultHeight`, which tests that never call the `resize(m, w, h)` helper rely on. `frame` clamps the layout to `maxWidth`×`maxHeight` and `place` centres it; below `minWidth`×`minHeight`, `View` asks for a bigger terminal. The main page is a `header` over the board and the sidebar, side by side from `wideWidth` and stacked below it; how it shrinks to fit is at `mainView`, `footerView` and `centredPane`.
+- **Theme:** the palette is named `lipgloss.AdaptiveColor` tokens in `theme.go`. `main` passes `-theme` to `ApplyTheme`; `dark` and `light` set lipgloss's background guess globally, so only the non-parallel `TestApplyTheme` uses them.
 - **Letter display:** `ring` in `view.go` lays the letters out as tiles in a ring of `ringSlots` tiles. Two array declarations stop the build unless `ringSlots` equals `game.LetterCount`, so changing the letter count means changing the ring constants.
