@@ -56,6 +56,9 @@ Your rank climbs as your share of the maximum score grows.`
 	tileGap        = 2
 	smallTileGap   = 1
 	maxLadderWidth = 48
+	// maxErrorLines caps the answer-file error on the board, so a long one
+	// can't push the game out of the pane.
+	maxErrorLines = 2
 	// summaryWidth caps the summary's width, so its columns of words stay
 	// easy to read in a wide window.
 	summaryWidth = 64
@@ -131,7 +134,7 @@ var reasons = map[game.Outcome]string{
 	game.TooShort:     fmt.Sprintf("too short, needs at least %d letters", game.MinWordLength),
 }
 
-// Key hints for the footer of each page. "any letter" is only a label: the
+// Key hints for the footer of each page. "any key" is only a label: the
 // footer shows these bindings but nothing matches keys against them.
 var (
 	mainKeys = []key.Binding{
@@ -141,11 +144,11 @@ var (
 		hint("ctrl+h", "help"),
 		hint("ctrl+q", "quit"),
 	}
-	splashKeys       = []key.Binding{hint("any letter", "start"), hint("ctrl+q", "quit")}
+	splashKeys       = []key.Binding{hint("any key", "start"), hint("ctrl+q", "quit")}
 	loadingKeys      = []key.Binding{hint("ctrl+q", "quit")}
-	helpKeys         = []key.Binding{hint("any letter", "back to the game"), hint("ctrl+q", "quit")}
+	helpKeys         = []key.Binding{hint("any key", "back to the game"), hint("ctrl+q", "quit")}
 	confirmationKeys = []key.Binding{hint("y", "new game"), hint("n", "keep playing"), hint("ctrl+q", "quit")}
-	summaryKeys      = []key.Binding{hint("any letter", "next round"), hint("ctrl+q", "quit")}
+	summaryKeys      = []key.Binding{hint(keyEnter, "next round"), hint("ctrl+q", "quit")}
 )
 
 func newFooter() help.Model {
@@ -231,7 +234,7 @@ func (m *Model) helpText() string {
 }
 
 func (m *Model) splashView() string {
-	postfix, keys := "Press any letter key to begin your game", splashKeys
+	postfix, keys := "Press any key to begin your game", splashKeys
 	if m.dict == nil {
 		postfix, keys = "Loading dictionary...", loadingKeys
 	}
@@ -293,6 +296,21 @@ func centredPane(width, height int, content string) string {
 		Height(height - paneBorder).
 		AlignVertical(lipgloss.Center).
 		Render(cutLines(centre(innerWidth(width), content), height-paneBorder))
+}
+
+// clip wraps s to width and keeps at most n lines. A cut ends with an
+// ellipsis, so it can't be mistaken for the whole of s.
+func clip(s string, width, n int) string {
+	lines := strings.Split(lipgloss.NewStyle().Width(width).Render(s), "\n")
+	if len(lines) <= n || n < 1 || width < 2 {
+		return s
+	}
+	lines = lines[:n]
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	lines[n-1] = lipgloss.NewStyle().MaxWidth(width-1).Render(lines[n-1]) + "…"
+	return strings.Join(lines, "\n")
 }
 
 // cutLines keeps at most n lines of s.
@@ -391,7 +409,8 @@ func (m *Model) board(l boardLayout, width int) string {
 		m.ladder(min(width, maxLadderWidth)),
 	}
 	if m.answerErr != nil {
-		sections = append(sections, errorStyle.Render(fmt.Sprintf("Error %v", m.answerErr)))
+		msg := clip(fmt.Sprintf("Error %v", m.answerErr), width, maxErrorLines)
+		sections = append(sections, errorStyle.Render(msg))
 	}
 	sep := "\n"
 	if l.spacious {

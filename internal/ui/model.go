@@ -142,7 +142,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case helpPage:
 		m.page = mainPage
 	case summaryPage:
-		m.newRound()
+		// Only enter moves on, so a key pressed too often on the way here,
+		// such as a second y, can't skip the summary.
+		if key.String() == keyEnter {
+			m.newRound()
+		}
 	case splashPage:
 		// The letters can't be scored until the dictionary has loaded.
 		if m.dict != nil {
