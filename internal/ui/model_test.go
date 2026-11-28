@@ -361,10 +361,24 @@ func TestBigCountsFitTheSidebar(t *testing.T) {
 func TestFooterKeepsQuit(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio", "table")
-	resize(m, minWidth, minHeight)
-	footer := m.footerView(mainKeys)
-	if !strings.HasPrefix(footer, keyEnter) || !strings.Contains(footer, "ctrl+q quit") {
-		t.Errorf("footer = %q, want submit and quit kept in a narrow window", footer)
+	for width, want := range map[int]string{
+		maxWidth: "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+h help • ctrl+q quit",
+		60:       "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+q quit",
+		minWidth: "enter submit • ctrl+s shuffle • ctrl+q quit",
+	} {
+		resize(m, width, minHeight)
+		if got := m.footerView(mainKeys); got != want {
+			t.Errorf("footer at width %d = %q, want %q", width, got, want)
+		}
+	}
+}
+
+func TestNarrowLadderKeepsEveryMarker(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	bar := ladderBar(m, 3)
+	if got := strings.Count(bar, "◇") + strings.Count(bar, "◆"); got != len(game.Ranks()) {
+		t.Errorf("ladder = %q, want a marker for each of the %d ranks", bar, len(game.Ranks()))
 	}
 }
 

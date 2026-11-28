@@ -117,9 +117,8 @@ var reactions = map[game.Outcome]string{
 // pangramBanner celebrates a pangram below the previous word.
 var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
 
-// pangramMark precedes a pangram in the sidebar. ★ is one cell wide here,
-// but some terminals draw it two wide, so widths are measured with
-// lipgloss.Width rather than len.
+// pangramMark precedes a pangram in the sidebar. ★ is three bytes but one
+// cell wide, so widths are measured with lipgloss.Width rather than len.
 const pangramMark = "★ "
 
 // reasons says why a word didn't score. Accepted has none.
@@ -176,9 +175,6 @@ func (f frame) wide() bool      { return f.width >= wideWidth }
 
 // innerWidth is the room for content in a pane width w wide.
 func innerWidth(w int) int { return w - paneStyle.GetHorizontalFrameSize() }
-
-// resize fits the footer to the window.
-func (m *Model) resize() { m.footer.Width = m.frame().width }
 
 // tooSmall reports whether the window is below the minimum size.
 func (m *Model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
@@ -253,9 +249,11 @@ func (m *Model) place(page string, keys []key.Binding) string {
 
 // footerView renders as many of keys as fit in the frame. help.Model cuts
 // the list at its Width only when an ellipsis fits too, and otherwise
-// renders every key, so drop the keys that don't fit here.
+// renders every key, so the footer's Width stays 0 and keys that don't fit
+// are dropped here.
 // The first and the last keys (submit and quit on the main page) matter
-// most, so the ones before the last go first.
+// most, so the ones before the last go first. Of the last two, the first
+// stays.
 func (m *Model) footerView(keys []key.Binding) string {
 	keys = slices.Clone(keys)
 	for {

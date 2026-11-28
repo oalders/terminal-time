@@ -68,7 +68,6 @@ func New(load Loader, answerFile string) *Model {
 		height:     defaultHeight,
 		footer:     newFooter(),
 	}
-	m.resize()
 	return m
 }
 
@@ -117,7 +116,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if msg, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = msg.Width, msg.Height
-		m.resize()
 		return m, nil
 	}
 
