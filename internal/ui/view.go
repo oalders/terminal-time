@@ -15,7 +15,9 @@ const (
 	helpTemplate = `Make English words from %d random letters.
 Each word needs at least %d letters.
 A letter can be used more than once.
+A word that uses the centre letter scores %d bonus points.
 A pangram uses all %d letters and scores %d bonus points.
+It uses the centre letter too, so it gets both bonuses.
 Your rank climbs as your share of the maximum score grows.`
 	splashTemplate = `▗▄▄▄▖▗▄▄▄▖▗▄▄▖ ▗▖  ▗▖▗▄▄▄▖▗▖  ▗▖ ▗▄▖ ▗▖       ▗▄▄▄▖▗▄▄▄▖▗▖  ▗▖▗▄▄▄▖
   █  ▐▌   ▐▌ ▐▌▐▛▚▞▜▌  █  ▐▛▚▖▐▌▐▌ ▐▌▐▌         █    █  ▐▛▚▞▜▌▐▌
@@ -97,6 +99,7 @@ var (
 	// the sidebar.
 	pangramStyle     = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
 	pangramWordStyle = lipgloss.NewStyle().Bold(true).Foreground(warn)
+	centreStyle      = lipgloss.NewStyle().Bold(true).Foreground(good)
 	latestStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	rankUpStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	errorStyle       = lipgloss.NewStyle().Foreground(bad)
@@ -122,6 +125,9 @@ var reactions = map[game.Outcome]string{
 
 // pangramBanner celebrates a pangram below its toast.
 var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
+
+// centreNote notes a word's centre letter bonus below its toast.
+var centreNote = fmt.Sprintf("centre letter +%d", game.CentreBonus)
 
 // pangramMark precedes a pangram in the sidebar. ★ is three bytes but one
 // cell wide, so widths are measured with lipgloss.Width rather than len.
@@ -229,7 +235,8 @@ func (m *Model) helpText() string {
 	for i, k := range keyList {
 		lines[i] = keyStyle.Render(k[0]) + k[1]
 	}
-	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength, game.LetterCount, game.PangramBonus) +
+	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength, game.CentreBonus,
+		game.LetterCount, game.PangramBonus) +
 		"\n\n" + block(strings.Join(lines, "\n"))
 }
 

@@ -88,7 +88,7 @@ func TestRankThreshold(t *testing.T) {
 func TestRankUp(t *testing.T) {
 	t.Parallel()
 	// MaxScore is 4 + 4 + 31 + 35 = 74.
-	g := New([]rune("tablexyzio"), dictionary.New("tile", "toil", "zizz", "zizzy"))
+	g := New([]rune("xtableyzio"), dictionary.New("tile", "toil", "zizz", "zizzy"))
 	ladder := Ranks()
 	if g.Rank() != ladder[0] {
 		t.Errorf("rank = %v at the start, want %v", g.Rank(), ladder[0])
@@ -126,7 +126,7 @@ func TestRankUp(t *testing.T) {
 
 func TestRankWithNothingToScore(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New())
+	g := New([]rune("xtableyzio"), dictionary.New())
 	if g.Rank() != Ranks()[0] {
 		t.Errorf("rank = %v, want the first rank", g.Rank())
 	}
