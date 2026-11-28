@@ -13,7 +13,7 @@ import (
 	"github.com/oalders/terminal-time/internal/game"
 )
 
-// maxInputLength caps the word being typed, so a held key or a paste can't
+// maxInputLength caps the word being typed, so holding a key down can't
 // grow it without bound. It is far longer than any word the letters make.
 const maxInputLength = 30
 
