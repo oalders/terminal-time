@@ -2,7 +2,7 @@
 package ui
 
 import (
-	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
@@ -50,8 +50,13 @@ type Model struct {
 	game       *game.Game
 	input      string
 	last       *game.Result
-	confirm    *huh.Confirm
-	footer     help.Model
+	// Feedback on the board, and the generations that tell a current timer
+	// from a stale one; see feedback.go.
+	toast              *toast
+	flash              flash
+	toastGen, flashGen int
+	confirm            *huh.Confirm
+	footer             help.Model
 	// The window size, from the latest tea.WindowSizeMsg.
 	width, height int
 }
@@ -90,6 +95,8 @@ func (m *Model) startRound(letters []rune) {
 	m.game = game.New(letters, m.dict)
 	m.input = ""
 	m.last = nil
+	m.toast = nil
+	m.flash = noFlash
 	m.confirm = nil
 	m.page = mainPage
 
@@ -118,6 +125,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 	}
+	if cmd, ok := m.updateFeedback(msg); ok {
+		return m, cmd
+	}
 
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -134,7 +144,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.newRound()
 		}
 	case mainPage:
-		m.updateMain(key)
+		return m, m.updateMain(key)
 	}
 	return m, nil
 }
@@ -151,7 +161,7 @@ func (m *Model) updateConfirmation(key tea.KeyMsg) {
 	}
 }
 
-func (m *Model) updateMain(key tea.KeyMsg) {
+func (m *Model) updateMain(key tea.KeyMsg) tea.Cmd {
 	switch key.String() {
 	case keyEnter:
 		if m.input == "" {
@@ -163,6 +173,14 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 		if result.Outcome != game.TooShort {
 			m.input = ""
 		}
+		cmd := m.showToast(resultToast(result))
+		switch {
+		case result.Pangram:
+			return tea.Batch(cmd, m.startFlash(pangramFlash))
+		case result.Outcome == game.Accepted:
+			return tea.Batch(cmd, m.startFlash(wordFlash))
+		}
+		return cmd
 	case keyBackspace:
 		if len(m.input) > 0 {
 			m.input = m.input[:len(m.input)-1]
@@ -179,14 +197,35 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 	case "ctrl+h":
 		m.page = helpPage
 	default:
-		// The game's letters are lowercase, so lowercase the key to let shift
-		// or caps lock still type them. Check the length first, so only
-		// single-byte (ASCII) keys get through: strings.ToLower maps some
-		// multi-byte runes, such as the Kelvin sign, to an ASCII letter.
-		if s := key.String(); len(s) == 1 && len(m.input) < maxInputLength {
-			if s = strings.ToLower(s); m.game.HasLetter(rune(s[0])) {
-				m.input += s
-			}
+		if key.Type == tea.KeyRunes && !key.Alt {
+			return m.typeLetters(key.Runes)
 		}
 	}
+	return nil
+}
+
+// typeLetters adds the letters in play to the input, from one key press or
+// a paste. A letter that isn't in play is dropped, with a nudge.
+func (m *Model) typeLetters(runes []rune) tea.Cmd {
+	var nudge rune
+	for _, r := range runes {
+		// The game's letters are lowercase, so lowercase the key to let
+		// shift or caps lock still type them. Only ASCII letters count:
+		// unicode.ToLower maps some other runes, such as the Kelvin sign, to
+		// an ASCII letter.
+		if r > unicode.MaxASCII || !unicode.IsLetter(r) {
+			continue
+		}
+		r = unicode.ToLower(r)
+		switch {
+		case !m.game.HasLetter(r):
+			nudge = r
+		case len(m.input) < maxInputLength:
+			m.input += string(r)
+		}
+	}
+	if nudge == 0 {
+		return nil
+	}
+	return m.showToast(nudgeToast(nudge))
 }
