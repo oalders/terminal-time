@@ -1,0 +1,7 @@
+{
+  "extends": ["oalders", "oalders-go"],
+  "filesystem": {
+    "allow": ["$HOME/go/pkg/sumdb"],
+    "unix_socket_dir_bind": ["$WORKDIR/.tmp/tmux"]
+  }
+}

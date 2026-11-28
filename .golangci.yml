@@ -1,5 +1,6 @@
+version: "2"
 linters:
-  disable-all: true
+  default: none
   enable:
     - bidichk
     - bodyclose
@@ -12,49 +13,65 @@ linters:
     - errname
     - errorlint
     - exhaustive
-    - exportloopref
-    - gci
     - gocheckcompilerdirectives
     - goconst
     - gocritic
     - godot
-    - gofumpt
-    - gomnd
-    - gosimple
     - govet
-    # - importas
     - ineffassign
-    - misspell
-    - nolintlint
     - lll
     - mirror
+    - misspell
+    - mnd
+    - nolintlint
     - nonamedreturns
     - paralleltest
     - revive
     - rowserrcheck
-    # - sloglint
     - sqlclosecheck
     - staticcheck
-    - tenv
-    # - testifylint
     - thelper
-    - typecheck
     - unconvert
     - unused
     - usestdlibvars
     - wastedassign
     - whitespace
     - wrapcheck
-  fast: false
-
-linters-settings:
-  errcheck:
-    check-type-assertions: true
-  gci:
-    sections:
-      - standard
-      - default
-  govet:
-    check-shadowing: true
-  importas:
-    no-extra-aliases: true
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable:
+        - shadow
+    importas:
+      no-extra-aliases: true
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - goconst
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

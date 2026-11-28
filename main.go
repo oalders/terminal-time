@@ -2,12 +2,12 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode"
@@ -53,15 +53,40 @@ Press:
 	leftPadding = 1
 	minHeight   = 40
 	width       = 78
+
+	inputWidth        = 15
+	progressBarMargin = 4
+	scoreColumnWidth  = 5
+	lettersPerVowel   = 3
+	wordColumnWidth   = 20
 )
+
+// letterWeights holds Scrabble-style letter values used for scoring.
+//
+//nolint:mnd // A lookup table of letter values.
+var letterWeights = map[rune]int{
+	'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
+	'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
+	'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
+	'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
+	'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
+	'z': 10,
+}
 
 type model struct {
 	dictionary *map[string]struct{}
+	err        error
 	game       game
 	input      string
 	page       string
 	weight     map[rune]int
 	confirm    *huh.Confirm
+}
+
+// dictionaryLoadedMsg reports the result of loading the dictionary.
+type dictionaryLoadedMsg struct {
+	dictionary *map[string]struct{}
+	err        error
 }
 
 type game struct {
@@ -94,8 +119,8 @@ func (m *model) ResetGame() {
 	m.page = mainPage
 	m.game = game{words: make(map[string]int)}
 	columns := []table.Column{
-		{Title: "Word", Width: 20},
-		{Title: "Score", Width: 5},
+		{Title: "Word", Width: wordColumnWidth},
+		{Title: "Score", Width: scoreColumnWidth},
 	}
 
 	headerStyle := lipgloss.NewStyle().
@@ -120,29 +145,11 @@ func (m *model) ResetGame() {
 func (m *model) InitLetters() {
 	m.game.letters = randomLetters(letterGroupSize)
 	m.countDictionaryMatches()
-	m.game.progress = progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-4))
+	m.game.progress = progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-progressBarMargin))
 }
 
 func initialModel() *model {
-	m := model{
-		weight: map[rune]int{
-			'a': 1, 'b': 3, 'c': 3, 'd': 2, 'e': 1,
-			'f': 4, 'g': 2, 'h': 4, 'i': 1, 'j': 8,
-			'k': 5, 'l': 1, 'm': 3, 'n': 1, 'o': 1,
-			'p': 3, 'q': 10, 'r': 1, 's': 1, 't': 1,
-			'u': 1, 'v': 4, 'w': 4, 'x': 8, 'y': 4,
-			'z': 10,
-		},
-	}
-	go func() {
-		dictionary, err := loadDictionary()
-		if err != nil {
-			fmt.Printf("Error: %v", err) //nolint:forbidigo
-			os.Exit(1)
-		}
-		m.dictionary = dictionary
-	}()
-
+	m := model{weight: letterWeights}
 	m.ResetGame()
 	m.page = splashPage
 	return &m
@@ -152,7 +159,7 @@ func randomLetters(size int) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
 
-	numVowels := size / 3
+	numVowels := size / lettersPerVowel
 	// numConsonants := n - numVowels
 
 	letters := make([]rune, 0, size) // Changed from make([]rune, size)
@@ -184,7 +191,10 @@ func randomLetters(size int) []rune {
 }
 
 func (m model) Init() tea.Cmd {
-	return nil
+	return func() tea.Msg {
+		dictionary, err := loadDictionary()
+		return dictionaryLoadedMsg{dictionary: dictionary, err: err}
+	}
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -192,6 +202,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyMsg.String() == "ctrl+c" || keyMsg.String() == "ctrl+q" {
 			return m, tea.Quit
 		}
+	}
+	if msg, ok := msg.(dictionaryLoadedMsg); ok {
+		if msg.err != nil {
+			m.err = msg.err
+			return m, tea.Quit
+		}
+		m.dictionary = msg.dictionary
+		return m, nil
 	}
 	switch m.page {
 	case confirmationPage:
@@ -212,7 +230,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.page = mainPage
 		}
 	case splashPage:
-		if _, ok := msg.(tea.KeyMsg); ok {
+		// The letters can't be scored until the dictionary has loaded.
+		if _, ok := msg.(tea.KeyMsg); ok && m.dictionary != nil {
 			m.page = mainPage
 			m.InitLetters()
 		}
@@ -269,6 +288,9 @@ Press any letter key to exit this screen
 		return renderView(m.confirm.View(), "")
 	case splashPage:
 		postfix := `Press any letter key to begin your game`
+		if m.dictionary == nil {
+			postfix = `Loading dictionary...`
+		}
 		return renderView(splashTemplate+fmt.Sprintf(
 			helpTemplate, minWordSize)+"\n"+postfix, "")
 	}
@@ -301,7 +323,10 @@ Press any letter key to exit this screen
 		)
 	}
 
-	progressPercent := float64(float64(m.game.score) / float64(m.game.maximumScore))
+	progressPercent := 0.0
+	if m.game.maximumScore > 0 {
+		progressPercent = float64(m.game.score) / float64(m.game.maximumScore)
+	}
 	scoreboard := fmt.Sprintf(
 		`
 Letters:
@@ -322,7 +347,7 @@ Press:
 `,
 		centeredLetters,
 		lipgloss.NewStyle().
-			Width(15).
+			Width(inputWidth).
 			Bold(true).
 			Background(lipgloss.Color("#000000")).
 			MarginLeft(1).
@@ -372,8 +397,14 @@ func renderView(left, right string) string {
 
 func main() {
 	p := tea.NewProgram(initialModel())
-	if _, err := p.Run(); err != nil {
-		fmt.Printf("Error: %v", err) //nolint:forbidigo
+	final, err := p.Run()
+	if err == nil {
+		if m, ok := final.(*model); ok {
+			err = m.err
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -393,8 +424,8 @@ func loadDictionary() (*map[string]struct{}, error) {
 				dictionary[word] = struct{}{}
 			}
 		}
-		if e := scanner.Err(); e != nil {
-			return nil, errors.Join(err, fmt.Errorf("scanning Aspell output"))
+		if scanErr := scanner.Err(); scanErr != nil {
+			return nil, fmt.Errorf("scanning Aspell output: %w", scanErr)
 		}
 		return &dictionary, nil
 	}
@@ -402,8 +433,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 	// Fall back to /usr/share/dict/words if Aspell command fails or produces no output
 	file, err := os.Open("/usr/share/dict/words")
 	if err != nil {
-		fmt.Printf("Error loading dictionary: %v", err) //nolint:forbidigo
-		os.Exit(1)
+		return nil, fmt.Errorf("loading dictionary: %w", err)
 	}
 	defer file.Close()
 
@@ -416,7 +446,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, errors.Join(err, fmt.Errorf("scanning dict file"))
+		return nil, fmt.Errorf("scanning dict file: %w", err)
 	}
 	return &dictionary, nil
 }
@@ -475,24 +505,29 @@ func (m *model) countDictionaryMatches() {
 		lettersMap[letter] = struct{}{}
 	}
 
-	file, err := os.Create("/tmp/words.txt")
-	if err != nil {
-		fmt.Printf("Error creating file: %v", err) //nolint:forbidigo
-		return
-	}
-	defer file.Close()
-
+	var matches []string
 	for word := range *m.dictionary {
 		if canFormWord(word, lettersMap) {
+			matches = append(matches, word)
 			m.game.maximumMatches++
 			m.game.maximumScore += m.scoreWord(word)
-			_, err := file.WriteString(word + "\n")
-			if err != nil {
-				fmt.Printf("Error writing to file: %v", err) //nolint:forbidigo
-				return
-			}
 		}
 	}
+
+	// The word list is debug output only. A failure to write it must not
+	// affect the game, and printing while the TUI owns the screen would
+	// corrupt it, so the error is ignored.
+	_ = writeWordList(filepath.Join(os.TempDir(), "words.txt"), matches)
+}
+
+const wordListPerm = 0o600
+
+func writeWordList(path string, words []string) error {
+	sort.Strings(words)
+	if err := os.WriteFile(path, []byte(strings.Join(words, "\n")+"\n"), wordListPerm); err != nil {
+		return fmt.Errorf("writing word list: %w", err)
+	}
+	return nil
 }
 
 func canFormWord(word string, lettersMap map[rune]any) bool {
