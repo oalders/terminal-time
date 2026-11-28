@@ -268,8 +268,16 @@ func TestNewRoundResetsHistoryCursor(t *testing.T) {
 	}
 
 	m.startRound([]rune("tablexyzio"))
-	if m.history.Cursor() != 0 {
-		t.Errorf("cursor = %d after a new round, want 0", m.history.Cursor())
+	if rows := m.history.Rows(); len(rows) != 0 {
+		t.Fatalf("history rows = %v after a new round, want none", rows)
+	}
+	// The table sorts the words, and the cursor follows the latest.
+	for i, w := range []string{"able", "tablet"} {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+		if m.history.Cursor() != i {
+			t.Errorf("cursor = %d after %q, want %d on the latest word", m.history.Cursor(), w, i)
+		}
 	}
 }
 
