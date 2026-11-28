@@ -254,13 +254,22 @@ func (m *Model) place(page string, keys []key.Binding) string {
 // footerView renders as many of keys as fit in the frame. help.Model cuts
 // the list at its Width only when an ellipsis fits too, and otherwise
 // renders every key, so drop the keys that don't fit here.
+// The first and the last keys (submit and quit on the main page) matter
+// most, so the ones before the last go first.
 func (m *Model) footerView(keys []key.Binding) string {
-	for n := len(keys); n > 0; n-- {
-		if v := m.footer.ShortHelpView(keys[:n]); lipgloss.Width(v) <= m.frame().width {
+	keys = slices.Clone(keys)
+	for {
+		v := m.footer.ShortHelpView(keys)
+		if lipgloss.Width(v) <= m.frame().width || len(keys) == 0 {
 			return v
 		}
+		// Drop the key before the last, unless that is the first.
+		drop := max(len(keys)-2, 0) //nolint:mnd // the one before the last
+		if drop == 0 {
+			drop = len(keys) - 1
+		}
+		keys = slices.Delete(keys, drop, drop+1)
 	}
-	return ""
 }
 
 // singlePane renders content centred in one pane as wide as the frame.
@@ -313,7 +322,8 @@ type boardLayout struct {
 var boardLayouts = []boardLayout{{bigTiles: true, spacious: true}, {bigTiles: true}, {}}
 
 // mainView renders the header, then the board and the sidebar side by side
-// in a wide window or stacked in a narrow one.
+// in a wide window or stacked in a narrow one. The board takes the first of
+// boardLayouts that fits, or the last if none does.
 func (m *Model) mainView() string {
 	f := m.frame()
 	body := f.bodyHeight()
@@ -447,6 +457,8 @@ func (m *Model) inputBox() string {
 // of the maximum score, with a marker at each rank's threshold, and a label
 // below it with the rank and the points to the next one.
 func (m *Model) ladder(width int) string {
+	// Every marker needs a cell of its own.
+	width = max(width, len(game.Ranks()))
 	share := 0.0
 	if m.game.MaxScore() > 0 {
 		share = float64(m.game.Score()) / float64(m.game.MaxScore())
@@ -517,15 +529,20 @@ func (m *Model) sidebar(width, height int) string {
 // each with its count and its words in alphabetical columns. Words that
 // don't fit are counted on the last line.
 func (m *Model) foundLines(width, height int) []string {
-	heading := mutedStyle.Render("Words ") +
-		boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundCount(), m.game.AnswerCount()))
+	lines := []string{mutedStyle.Render("Words ") +
+		boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundCount(), m.game.AnswerCount()))}
 	if m.game.PangramCount() > 0 {
-		heading += mutedStyle.Render("  Pangrams ") +
+		pangrams := mutedStyle.Render("Pangrams ") +
 			boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundPangramCount(), m.game.PangramCount()))
+		// Big counts don't fit side by side in the sidebar.
+		if both := lines[0] + "  " + pangrams; lipgloss.Width(both) <= width {
+			lines[0] = both
+		} else {
+			lines = append(lines, pangrams)
+		}
 	}
-	lines := []string{heading}
 	// words[i] is how many words lines[i] shows.
-	words := []int{0}
+	words := make([]int, len(lines))
 
 	byLength := map[int][]string{}
 	for _, w := range m.game.Found() {
@@ -547,11 +564,19 @@ func (m *Model) foundLines(width, height int) []string {
 			words = append(words, row.words)
 		}
 	}
+	// The pane would wrap a line that is too wide and outgrow its height.
+	for i, l := range lines {
+		lines[i] = lipgloss.NewStyle().MaxWidth(width).Render(l)
+	}
 	if len(lines) <= height {
 		return lines
 	}
 
 	keep := max(height-1, 0)
+	// Don't end on a group's heading or the blank line before it.
+	for keep > 1 && words[keep-1] == 0 {
+		keep--
+	}
 	hidden := 0
 	for _, n := range words[keep:] {
 		hidden += n

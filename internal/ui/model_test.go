@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -317,11 +318,53 @@ func TestFoundWordsThatDontFitAreCounted(t *testing.T) {
 		typeWord(m, w)
 		m.Update(keyPress("enter"))
 	}
-	// One column, so each word is a line. 7 lines leave room for the count,
-	// tablet's group, the start of the next and the "more" line.
-	got := m.foundLines(6, 7)
-	if len(got) != 7 || got[6] != "+7 more" || got[3] != "tablet" {
-		t.Errorf("sidebar = %q, want 7 lines ending in +7 more", got)
+	// The same layout as TestFoundWordsAreGroupedByLength, cut short.
+	want := []string{"Words 8 / 8", "", "6 letters · 1", "tablet", "", "5 letters · 2", "bloat  table", "+5 more"}
+	if got := m.foundLines(13, 8); !slices.Equal(got, want) {
+		t.Errorf("sidebar = %q, want %q", got, want)
+	}
+	// One line fewer would end on the 5-letter heading, so that goes too.
+	want = []string{"Words 8 / 8", "", "6 letters · 1", "tablet", "+7 more"}
+	if got := m.foundLines(13, 7); !slices.Equal(got, want) {
+		t.Errorf("sidebar = %q, want %q without a heading over no words", got, want)
+	}
+}
+
+func TestBigCountsFitTheSidebar(t *testing.T) {
+	t.Parallel()
+	// Two pangrams and 2000 made-up 4-letter words, so the counts need four
+	// digits: word i spells i's decimal digits with the round's letters.
+	const letters = "nightmares"
+	words := []string{"nightmares", "masterhing"}
+	for i := range 2000 {
+		w := []byte(fmt.Sprintf("%04d", i))
+		for j, d := range w {
+			w[j] = letters[d-'0']
+		}
+		words = append(words, string(w))
+	}
+	m := newTestModel(t, letters, words...)
+	// One pangram and every made-up word, so the sidebar is full.
+	for _, w := range words[1:] {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+	}
+	for _, size := range [][2]int{{wideWidth, minHeight}, {maxWidth, maxHeight}, {minWidth, minHeight}} {
+		resize(m, size[0], size[1])
+		checkFits(t, m, "main page with big counts")
+		if !strings.Contains(m.View(), "Pangrams 1 / 2") {
+			t.Errorf("at %dx%d the sidebar should still count the pangrams", size[0], size[1])
+		}
+	}
+}
+
+func TestFooterKeepsQuit(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	resize(m, minWidth, minHeight)
+	footer := m.footerView(mainKeys)
+	if !strings.HasPrefix(footer, keyEnter) || !strings.Contains(footer, "ctrl+q quit") {
+		t.Errorf("footer = %q, want submit and quit kept in a narrow window", footer)
 	}
 }
 
@@ -343,7 +386,7 @@ func TestPangramColumnsLineUp(t *testing.T) {
 		"★ masterhing  ★ nightmares",
 		"metermeter    smearsmear",
 	}
-	if got := m.foundLines(26, 50)[3:]; !slices.Equal(got, want) {
+	if got := m.foundLines(26, 50); !slices.Equal(got[len(got)-2:], want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
@@ -613,6 +656,9 @@ func TestTooSmallWindow(t *testing.T) {
 	}
 }
 
+// moreLine matches the sidebar's count of the words it can't show.
+var moreLine = regexp.MustCompile(`\+\d+ more`)
+
 func TestTallerWindowShowsMoreWords(t *testing.T) {
 	t.Parallel()
 	// Every 4-letter string of a, b and t: 81 words, 5 columns of 17 rows in
@@ -631,11 +677,11 @@ func TestTallerWindowShowsMoreWords(t *testing.T) {
 		m.Update(keyPress("enter"))
 	}
 	resize(m, maxWidth, minHeight)
-	if !strings.Contains(m.View(), " more") {
+	if !moreLine.MatchString(m.View()) {
 		t.Error("a short window should count the words it can't show")
 	}
 	resize(m, maxWidth, maxHeight)
-	if strings.Contains(m.View(), " more") {
+	if moreLine.MatchString(m.View()) {
 		t.Error("a tall window should show every word")
 	}
 }
@@ -847,12 +893,22 @@ func TestWideAndNarrowLayouts(t *testing.T) {
 	}
 }
 
+// TestApplyTheme isn't parallel because ApplyTheme changes lipgloss's global
+// background setting. Go runs it before any paused parallel test resumes.
+//
+//nolint:paralleltest
 func TestApplyTheme(t *testing.T) {
-	t.Parallel()
-	// Only the names that leave lipgloss alone, since the other tests render
-	// in parallel.
-	if err := ApplyTheme(ThemeAuto); err != nil {
-		t.Errorf("ApplyTheme(%q) = %v, want nil", ThemeAuto, err)
+	was := lipgloss.HasDarkBackground()
+	t.Cleanup(func() { lipgloss.SetHasDarkBackground(was) })
+	// Auto keeps whichever background came before it.
+	for _, c := range []struct {
+		name string
+		dark bool
+	}{{ThemeDark, true}, {ThemeAuto, true}, {ThemeLight, false}, {ThemeAuto, false}} {
+		if err := ApplyTheme(c.name); err != nil || lipgloss.HasDarkBackground() != c.dark {
+			t.Errorf("ApplyTheme(%q) = %v with a dark background %v, want nil and %v",
+				c.name, err, lipgloss.HasDarkBackground(), c.dark)
+		}
 	}
 	if err := ApplyTheme("blue"); err == nil || !strings.Contains(err.Error(), `unknown theme "blue"`) {
 		t.Errorf("ApplyTheme(blue) = %v, want an unknown theme error", err)
