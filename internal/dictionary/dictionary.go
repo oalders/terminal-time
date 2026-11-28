@@ -73,7 +73,8 @@ func LoadFile(path string) (Dictionary, error) {
 // lowercase letters a to z, which drops proper nouns, abbreviations,
 // possessives and accented words. The letters in play are always a to z, so
 // none of those could be played anyway. A line too long for the read buffer
-// can't be a word, so it is skipped rather than ending the list.
+// (bufio's default of 4 KiB) can't be a word, so it is skipped rather than
+// ending the list.
 func Parse(r io.Reader) (Dictionary, error) {
 	d := make(Dictionary)
 	reader := bufio.NewReader(r)

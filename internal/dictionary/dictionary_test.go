@@ -31,13 +31,13 @@ func TestParseSkipsOverLongLines(t *testing.T) {
 	t.Parallel()
 	// Longer than bufio.Scanner's 64 KiB limit, which used to lose the list.
 	long := strings.Repeat("a", 100*1024)
-	input := "table\n" + long + "\nzebra\n" + long
+	input := "table\n" + long + "\nzebra\r\n" + long + "\nbleat"
 
 	got, err := Parse(strings.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if words, want := slices.Sorted(maps.Keys(got)), []string{"table", "zebra"}; !slices.Equal(words, want) {
+	if words, want := slices.Sorted(maps.Keys(got)), []string{"bleat", "table", "zebra"}; !slices.Equal(words, want) {
 		t.Errorf("Parse kept %v, want %v", words, want)
 	}
 }
@@ -59,21 +59,25 @@ func TestLoad(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		cmd  *exec.Cmd
+		args []string
 		want []string
 	}{
-		{"command output", exec.Command("echo", "table"), []string{"table"}},
-		{"command missing", exec.Command(filepath.Join(t.TempDir(), "missing")), []string{"bleat"}},
-		{"command fails", exec.Command("false"), []string{"bleat"}},
-		{"no usable words", exec.Command("echo", "Paris"), []string{"bleat"}},
+		{"command output", []string{"echo", "table"}, []string{"table"}},
+		{"command missing", []string{filepath.Join(t.TempDir(), "missing")}, []string{"bleat"}},
+		{"command fails", []string{"false"}, []string{"bleat"}},
+		{"no output", []string{"true"}, []string{"bleat"}},
+		{"no usable words", []string{"echo", "Paris"}, []string{"bleat"}},
 	} {
-		got, err := load(tc.cmd, fallback)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		if words := slices.Sorted(maps.Keys(got)); !slices.Equal(words, tc.want) {
-			t.Errorf("%s: loaded %v, want %v", tc.name, words, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := load(exec.Command(tc.args[0], tc.args[1:]...), fallback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if words := slices.Sorted(maps.Keys(got)); !slices.Equal(words, tc.want) {
+				t.Errorf("loaded %v, want %v", words, tc.want)
+			}
+		})
 	}
 
 	missing := filepath.Join(t.TempDir(), "missing")
