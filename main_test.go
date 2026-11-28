@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -244,5 +246,38 @@ func TestSortedKeys(t *testing.T) {
 	got := sortedKeys(map[string]int{"pear": 1, "apple": 2, "fig": 3})
 	if want := []string{"apple", "fig", "pear"}; !slices.Equal(got, want) {
 		t.Errorf("sortedKeys = %v, want %v", got, want)
+	}
+}
+
+func TestParseWords(t *testing.T) {
+	t.Parallel()
+	input := "table\nParis\nNASA\ndon't\ncafé\n  babble  \n\nx2\n"
+
+	got, err := parseWords(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"babble", "table"}; !slices.Equal(slices.Sorted(maps.Keys(*got)), want) {
+		t.Errorf("parseWords kept %v, want %v", slices.Sorted(maps.Keys(*got)), want)
+	}
+}
+
+func TestLoadWordFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "words")
+	if err := os.WriteFile(path, []byte("table\nZebra\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := loadWordFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if words := slices.Sorted(maps.Keys(*got)); !slices.Equal(words, []string{"table"}) {
+		t.Errorf("loaded %v, want [table]", words)
+	}
+
+	if _, err := loadWordFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing file: err = %v, want fs.ErrNotExist", err)
 	}
 }
