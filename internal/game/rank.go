@@ -27,9 +27,9 @@ var ranks = []Rank{
 // Ranks returns the ladder, lowest first.
 func Ranks() []Rank { return slices.Clone(ranks) }
 
-// RankThreshold returns the points needed for rank i when maxScore points are
+// rankThreshold returns the points needed for rank i when maxScore points are
 // on offer, rounding up so that a rank is never reached early.
-func RankThreshold(i, maxScore int) int {
+func rankThreshold(i, maxScore int) int {
 	return (ranks[i].Percent*maxScore + fullPercent - 1) / fullPercent
 }
 
@@ -41,7 +41,7 @@ func RankIndex(score, maxScore int) int {
 	}
 	i := 0
 	for j := range ranks {
-		if score >= RankThreshold(j, maxScore) {
+		if score >= rankThreshold(j, maxScore) {
 			i = j
 		}
 	}
@@ -58,5 +58,5 @@ func (g *Game) NextRank() (Rank, int, bool) {
 	if g.maxScore <= 0 || i == len(ranks)-1 {
 		return Rank{}, 0, false
 	}
-	return ranks[i+1], RankThreshold(i+1, g.maxScore) - g.score, true
+	return ranks[i+1], rankThreshold(i+1, g.maxScore) - g.score, true
 }

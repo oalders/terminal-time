@@ -470,7 +470,7 @@ func (m *Model) previousWordParts() (string, []note) {
 		notes = append(notes, note{pangramBanner, pangramStyle})
 	}
 	if m.last.RankUp {
-		notes = append(notes, note{"rank up! " + m.game.Rank().Name, rankUpStyle})
+		notes = append(notes, note{"rank up!", rankUpStyle})
 	}
 	return head, notes
 }

@@ -56,7 +56,7 @@ func TestRankIndex(t *testing.T) {
 		{50, 100, 5},
 		{99, 100, last - 1},
 		{100, 100, last},
-		// Thresholds round up, so 5% of 7 points needs 1 point, not 0.
+		// Thresholds round up, so 5% and 12% of 7 points both need 1 point.
 		{0, 7, 0},
 		{1, 7, 2},
 		{6, 7, last - 1},
@@ -74,13 +74,13 @@ func TestRankIndex(t *testing.T) {
 func TestRankThreshold(t *testing.T) {
 	t.Parallel()
 	last := len(Ranks()) - 1
-	if got := RankThreshold(0, 74); got != 0 {
+	if got := rankThreshold(0, 74); got != 0 {
 		t.Errorf("first rank needs %d points, want 0", got)
 	}
-	if got := RankThreshold(1, 74); got != 4 { // 5% of 74 is 3.7
+	if got := rankThreshold(1, 74); got != 4 { // 5% of 74 is 3.7
 		t.Errorf("second rank needs %d of 74 points, want 4", got)
 	}
-	if got := RankThreshold(last, 74); got != 74 {
+	if got := rankThreshold(last, 74); got != 74 {
 		t.Errorf("top rank needs %d of 74 points, want all 74", got)
 	}
 }
@@ -97,30 +97,30 @@ func TestRankUp(t *testing.T) {
 		t.Errorf("NextRank = %v, %d, %v at the start; want %v, 4", next, need, ok, ladder[1])
 	}
 
+	// need is the points still wanted for the next rank, or -1 at the top.
 	steps := []struct {
-		word   string
-		rankUp bool
-		rank   int
+		word       string
+		rankUp     bool
+		rank, need int
 	}{
-		{"tile", true, 1},  // 4 points reaches 5%
-		{"toil", false, 1}, // 8 is short of 12%, which needs 9
-		{"toil", false, 1}, // already found
-		{"zizz", true, 5},  // 39 skips past several ranks to 50%
-		{"zizzy", true, len(ladder) - 1},
+		{"tile", true, 1, 5},  // 4 points reaches 5%; 12% needs 9
+		{"toil", false, 1, 1}, // 8 is still short of 9
+		{"toil", false, 1, 1}, // already found
+		{"zizz", true, 5, 13}, // 39 skips past several ranks to 50%; 70% needs 52
+		{"zizzy", true, len(ladder) - 1, -1},
 	}
 	for _, s := range steps {
 		r := g.Submit(s.word)
 		if r.RankUp != s.rankUp || g.Rank() != ladder[s.rank] {
 			t.Errorf("%s: RankUp = %v, rank = %v; want %v, %v", s.word, r.RankUp, g.Rank(), s.rankUp, ladder[s.rank])
 		}
-		if s.word == "toil" && r.Outcome == Accepted {
-			if next, need, ok := g.NextRank(); !ok || next != ladder[2] || need != 1 {
-				t.Errorf("NextRank = %v, %d, %v at 8 points; want %v, 1", next, need, ok, ladder[2])
-			}
+		next, need, ok := g.NextRank()
+		switch {
+		case s.need < 0 && ok:
+			t.Errorf("%s: NextRank = %v, want none at the top", s.word, next)
+		case s.need >= 0 && (!ok || next != ladder[s.rank+1] || need != s.need):
+			t.Errorf("%s: NextRank = %v, %d, %v; want %v, %d", s.word, next, need, ok, ladder[s.rank+1], s.need)
 		}
-	}
-	if _, _, ok := g.NextRank(); ok {
-		t.Error("there should be no next rank once every point is scored")
 	}
 }
 

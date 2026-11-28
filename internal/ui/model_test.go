@@ -157,17 +157,17 @@ func TestRejectedWordReactions(t *testing.T) {
 	m := newTestModel(t, "tablexyzio", "table")
 
 	tests := []struct {
-		word         string
-		head, reason string
+		word       string
+		head, note string
 	}{
-		{"table", `Previous word: table (7) \o/`, "rank up! Root of All Time"},
+		{"table", `Previous word: table (7) \o/`, "rank up!"},
 		{"table", "Previous word: table (0) (╯°□°）╯︵ ┻━┻", "already found"},
 		{"bleat", "Previous word: bleat (0) (✖╭╮✖)", "not in the word list"},
 	}
 	for _, tc := range tests {
 		typeWord(m, tc.word)
 		m.Update(keyPress("enter"))
-		checkPreviousWord(t, m, tc.head, tc.reason)
+		checkPreviousWord(t, m, tc.head, tc.note)
 		if m.input != "" {
 			t.Errorf("after %q, input = %q, want it cleared", tc.word, m.input)
 		}
@@ -573,14 +573,14 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 	typeWord(m, "smearing")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "rank up! Pipe Fitter")
+	checkPreviousWord(t, m, `Previous word: smearing (11) \o/`, "rank up!")
 	if strings.Contains(m.View(), "PANGRAM") {
 		t.Error("an ordinary word should not be celebrated as a pangram")
 	}
 
 	typeWord(m, "nightmares")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★", "rank up! Root of All Time")
+	checkPreviousWord(t, m, `Previous word: nightmares (26) \o/`, "★ PANGRAM! +10 bonus ★", "rank up!")
 	if !strings.Contains(m.View(), "Pangrams: 1 / 1") {
 		t.Error("view should count the found pangram")
 	}
@@ -594,8 +594,9 @@ func TestPangramIsCelebrated(t *testing.T) {
 
 	resize(m, minWidth, minHeight)
 	checkFits(t, m, "main page after a pangram")
-	if !strings.Contains(m.View(), "PANGRAM") || !ringShown(m) {
-		t.Error("a small window should still show the pangram banner and the letters")
+	if view := m.View(); !strings.Contains(view, "PANGRAM") || !strings.Contains(view, "rank up!") ||
+		!strings.Contains(view, "Rank: ") || !ringShown(m) {
+		t.Error("a small window should still show the pangram banner, the rank up, the rank and the letters")
 	}
 
 	// A repeat scores nothing, so it isn't celebrated again.
@@ -641,7 +642,10 @@ func TestRankIsShown(t *testing.T) {
 
 	typeWord(m, "tile")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, `Previous word: tile (4) \o/`, "rank up! "+ladder[1].Name)
+	checkPreviousWord(t, m, `Previous word: tile (4) \o/`, "rank up!")
+	if !strings.Contains(m.View(), "Rank: "+ladder[1].Name) {
+		t.Errorf("view should show the new rank %q", ladder[1].Name)
+	}
 
 	// 8 points is one short of the next rank, so no rank up.
 	typeWord(m, "toil")
