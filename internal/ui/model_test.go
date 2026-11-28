@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/oalders/terminal-time/internal/dictionary"
 	"github.com/oalders/terminal-time/internal/game"
 )
@@ -200,15 +201,20 @@ func TestTooShortKeepsInput(t *testing.T) {
 	}
 }
 
-// checkPreviousWord checks the whole previous word line, so that a reason
-// can't be missing or added where it shouldn't be, and that the view shows it.
+// checkPreviousWord checks the whole previous word description, so that a
+// reason can't be missing or added where it shouldn't be, and that the view
+// shows it. The view puts the reason on a line of its own.
 func checkPreviousWord(t *testing.T, m *Model, want string) {
 	t.Helper()
 	if got := m.previousWord(); got != want {
 		t.Errorf("previous word = %q, want %q", got, want)
 	}
-	if !strings.Contains(m.View(), want) {
-		t.Errorf("view should contain %q", want)
+	view := m.View()
+	head, reason := m.previousWordParts()
+	for _, s := range []string{head, reason} {
+		if !strings.Contains(view, s) {
+			t.Errorf("view should contain %q", s)
+		}
 	}
 }
 
@@ -234,7 +240,7 @@ func TestHelpPage(t *testing.T) {
 	m := newTestModel(t, "tablexyzio")
 
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
-	if m.page != helpPage || !strings.Contains(m.View(), "at least 4 characters") {
+	if m.page != helpPage || !strings.Contains(m.View(), "at least 4 letters") {
 		t.Fatal("ctrl+h should show the help page")
 	}
 	m.Update(keyPress("x"))
@@ -367,7 +373,126 @@ func TestInputLengthIsCapped(t *testing.T) {
 	if want := strings.Repeat("a", maxInputLength-1) + "b"; m.input != want {
 		t.Errorf("input = %q, want %q", m.input, want)
 	}
-	if strings.Contains(inputStyle.Render(m.input), "\n") {
-		t.Error("a word at the cap should fit the input box on one line")
+	// The box is a border around one line, so a word that wraps makes it
+	// taller than the empty box.
+	if got, want := lipgloss.Height(m.inputBox()), lipgloss.Height(newTestModel(t, "tablexyzio").inputBox()); got != want {
+		t.Errorf("input box is %d lines tall, want %d: a word at the cap should fit on one line", got, want)
+	}
+}
+
+func resize(m *Model, width, height int) {
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+}
+
+// checkFits checks that the view is no bigger than the window.
+func checkFits(t *testing.T, m *Model, name string) {
+	t.Helper()
+	view := m.View()
+	if got := lipgloss.Height(view); got > m.height {
+		t.Errorf("%s at %dx%d: view is %d lines tall", name, m.width, m.height, got)
+	}
+	if got := lipgloss.Width(view); got > m.width {
+		t.Errorf("%s at %dx%d: view is %d columns wide", name, m.width, m.height, got)
+	}
+}
+
+func TestViewFitsTheWindow(t *testing.T) {
+	t.Parallel()
+	sizes := [][2]int{{minWidth, minHeight}, {80, 24}, {100, 30}, {defaultWidth, defaultHeight}, {250, 80}}
+	for _, size := range sizes {
+		m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil }, "")
+		resize(m, size[0], size[1])
+		checkFits(t, m, "loading splash page")
+		m.Update(m.Init()())
+		checkFits(t, m, "splash page")
+
+		m.Update(keyPress("a"))
+		m.startRound([]rune("tablexyzio"))
+		checkFits(t, m, "main page")
+		// The longest previous-word line, a long input and an answer file
+		// error all at once.
+		typeWord(m, "tab")
+		m.Update(keyPress("enter"))
+		typeWord(m, strings.Repeat("t", maxInputLength))
+		m.answerErr = errors.New("writing the answer file: open /some/long/path/to/answers.txt: no such file or directory")
+		checkFits(t, m, "busy main page")
+		if !strings.Contains(m.View(), "too short") {
+			t.Errorf("at %dx%d the main page should still show why the word was rejected", size[0], size[1])
+		}
+
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+		checkFits(t, m, "help page")
+		m.Update(keyPress("x"))
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+		checkFits(t, m, "confirmation page")
+	}
+}
+
+func TestTooSmallWindow(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	if strings.Contains(m.View(), "enlarge") {
+		t.Fatal("the default size should be big enough to play")
+	}
+
+	for _, size := range [][2]int{{minWidth - 1, minHeight}, {minWidth, minHeight - 1}} {
+		resize(m, size[0], size[1])
+		view := m.View()
+		if !strings.Contains(view, "Please enlarge the terminal") || strings.Contains(view, "Total score") {
+			t.Errorf("at %dx%d the view should ask for a bigger terminal instead of the game", size[0], size[1])
+		}
+	}
+
+	// The game carries on once the window is big enough again.
+	resize(m, minWidth, minHeight)
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	if view := m.View(); strings.Contains(view, "enlarge") || !strings.Contains(view, `\o/`) {
+		t.Error("the main page should come back once the window is big enough")
+	}
+}
+
+func TestResizeSizesTheFoundWordsTable(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	resize(m, 100, 24)
+	short := m.history.Height()
+	resize(m, 100, 30)
+	if got := m.history.Height(); got != short+6 {
+		t.Errorf("table height = %d after growing the window 6 lines, want %d", got, short+6)
+	}
+	// Past maxHeight the layout stops growing.
+	resize(m, 100, maxHeight+20)
+	tallest := m.history.Height()
+	resize(m, 100, maxHeight)
+	if m.history.Height() != tallest {
+		t.Errorf("table height = %d, want it capped at %d", m.history.Height(), tallest)
+	}
+
+	// A new round builds a new table, which must keep the window's size.
+	m.startRound([]rune("tablexyzio"))
+	if m.history.Height() != tallest {
+		t.Errorf("table height = %d after a new round, want %d", m.history.Height(), tallest)
+	}
+}
+
+func TestResizeSizesTheProgressBar(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	resize(m, minWidth, minHeight)
+	narrow := lipgloss.Width(m.progress.ViewAs(0))
+	resize(m, minWidth+10, minHeight)
+	if got := lipgloss.Width(m.progress.ViewAs(0)); got != narrow+10 {
+		t.Errorf("progress bar is %d wide after widening the window by 10, want %d", got, narrow+10)
+	}
+}
+
+func TestCentreKeepsABlockAligned(t *testing.T) {
+	t.Parallel()
+	// The short last line must start where the long one does.
+	lines := strings.Split(centre(20, block("abcdef\nab")), "\n")
+	if len(lines) != 2 || strings.Index(lines[0], "a") != strings.Index(lines[1], "a") {
+		t.Errorf("centred block = %q, want its lines aligned", lines)
 	}
 }

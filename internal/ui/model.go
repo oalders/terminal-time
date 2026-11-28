@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,6 +17,12 @@ import (
 // maxInputLength caps the word being typed, so holding a key down can't
 // grow it without bound. It is far longer than any word the letters make.
 const maxInputLength = 30
+
+// Keys that both Update and the help text name.
+const (
+	keyEnter     = "enter"
+	keyBackspace = "backspace"
+)
 
 type page int
 
@@ -49,19 +56,27 @@ type Model struct {
 	history    table.Model
 	progress   progress.Model
 	confirm    *huh.Confirm
+	footer     help.Model
+	// The window size, from the latest tea.WindowSizeMsg.
+	width, height int
 }
 
 // New returns a Model that starts on the splash page and loads its
 // dictionary with load. If answerFile is not empty, every round writes its
 // answers there, one per line.
 func New(load Loader, answerFile string) *Model {
-	return &Model{
+	m := &Model{
 		load:       load,
 		answerFile: answerFile,
 		page:       splashPage,
+		width:      defaultWidth,
+		height:     defaultHeight,
 		history:    newHistoryTable(),
-		progress:   progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-progressBarMargin)),
+		progress:   progress.New(progress.WithGradient("#7D56F4", "#3FB9A0")),
+		footer:     newFooter(),
 	}
+	m.resize()
+	return m
 }
 
 // Err returns the error that made the program quit, if any.
@@ -87,6 +102,7 @@ func (m *Model) startRound(letters []rune) {
 	m.page = mainPage
 	// A fresh table, so the cursor from the last round doesn't carry over.
 	m.history = newHistoryTable()
+	m.resize()
 	m.refreshHistory()
 
 	// A failure to write the answer file must not stop the game. Printing
@@ -108,6 +124,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		m.dict = msg.dict
+		return m, nil
+	}
+	if msg, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width, m.height = msg.Width, msg.Height
+		m.resize()
 		return m, nil
 	}
 
@@ -145,7 +166,7 @@ func (m *Model) updateConfirmation(key tea.KeyMsg) {
 
 func (m *Model) updateMain(key tea.KeyMsg) {
 	switch key.String() {
-	case "enter":
+	case keyEnter:
 		if m.input == "" {
 			break
 		}
@@ -156,7 +177,7 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 			m.input = ""
 		}
 		m.refreshHistory()
-	case "backspace":
+	case keyBackspace:
 		if len(m.input) > 0 {
 			m.input = m.input[:len(m.input)-1]
 		}
