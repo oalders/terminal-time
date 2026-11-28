@@ -32,4 +32,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+	// Sum up the round in play below the last frame, which stays on screen
+	// because the program doesn't use the alt screen.
+	if s := m.QuitSummary(); s != "" {
+		fmt.Println(s)
+	}
 }

@@ -1322,3 +1322,76 @@ func TestMarkCentre(t *testing.T) {
 		t.Errorf("a word without the centre letter is rendered %q, want it unmarked", got)
 	}
 }
+
+func TestQuitSummary(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "xtableyzi", "table", "tablet", "bleat", "bite", "able")
+	for _, w := range []string{"bleat", "able"} {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+	}
+	resize(m, minWidth, minHeight)
+	got := m.QuitSummary()
+	want := strings.Join([]string{
+		"terminal time",
+		fmt.Sprintf("Score %d / %d · Rank %s", m.game.Score(), m.game.MaxScore(), m.game.Rank().Name),
+		"Words 2 / 5",
+		"",
+		"5 letters · 1",
+		"bleat",
+		"",
+		"4 letters · 1",
+		"able",
+		"",
+		"Missed 3",
+	}, "\n")
+	if got != want {
+		t.Errorf("QuitSummary() =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestQuitSummaryListsEveryFoundWord(t *testing.T) {
+	t.Parallel()
+	const letters = "xtableyzi"
+	words := make([]string, 0, 2*len(letters)*len(letters))
+	for _, a := range letters {
+		for _, b := range letters {
+			words = append(words, fmt.Sprintf("ta%c%c", a, b), fmt.Sprintf("tab%c%c", a, b))
+		}
+	}
+	m := newTestModel(t, letters, words...)
+	for _, w := range words {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+	}
+	resize(m, minWidth, minHeight)
+	got := m.QuitSummary()
+	// More lines than the window has: the summary is printed, not drawn.
+	if lipgloss.Height(got) <= lipgloss.Height(m.View()) || moreLine.MatchString(got) ||
+		!strings.Contains(got, fmt.Sprintf("Words %d / %d", len(words), len(words))) {
+		t.Errorf("QuitSummary() should list all %d words, got\n%s", len(words), got)
+	}
+	for _, w := range words {
+		if !strings.Contains(got, w) {
+			t.Errorf("QuitSummary() should list %q", w)
+		}
+	}
+	if w := lipgloss.Width(got); w > minWidth {
+		t.Errorf("QuitSummary() is %d columns wide, want at most %d", w, minWidth)
+	}
+	if !strings.HasSuffix(got, "You found every word!") {
+		t.Errorf("QuitSummary() should end by saying every word was found, got\n%s", got)
+	}
+}
+
+func TestQuitSummaryBeforeARound(t *testing.T) {
+	t.Parallel()
+	m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil }, "")
+	if got := m.QuitSummary(); got != "" {
+		t.Errorf("QuitSummary() while loading = %q, want nothing", got)
+	}
+	m.Update(m.Init()())
+	if got := m.QuitSummary(); got != "" {
+		t.Errorf("QuitSummary() on the splash page = %q, want nothing", got)
+	}
+}
