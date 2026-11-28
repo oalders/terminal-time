@@ -267,15 +267,17 @@ func TestNewRoundResetsHistoryCursor(t *testing.T) {
 		t.Fatalf("cursor = %d, want 3 on the latest word", m.history.Cursor())
 	}
 
-	// bubbles 1.0 puts the cursor of a table with no rows at -1.
 	m.startRound([]rune("tablexyzio"))
-	if m.history.Cursor() != -1 {
-		t.Errorf("cursor = %d after a new round, want -1 for an empty table", m.history.Cursor())
+	if rows := m.history.Rows(); len(rows) != 0 {
+		t.Fatalf("history rows = %v after a new round, want none", rows)
 	}
-	typeWord(m, "bait")
-	m.Update(keyPress("enter"))
-	if m.history.Cursor() != 0 {
-		t.Errorf("cursor = %d after the first word of a round, want 0", m.history.Cursor())
+	// The table sorts the words, and the cursor follows the latest.
+	for i, w := range []string{"able", "tablet"} {
+		typeWord(m, w)
+		m.Update(keyPress("enter"))
+		if m.history.Cursor() != i {
+			t.Errorf("cursor = %d after %q, want %d on the latest word", m.history.Cursor(), w, i)
+		}
 	}
 }
 
