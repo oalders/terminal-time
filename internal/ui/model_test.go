@@ -109,12 +109,6 @@ func TestTypingAndSubmitting(t *testing.T) {
 	if !strings.Contains(view, `Previous word: table (7) \o/`) {
 		t.Error("view should show the scored word and its reaction")
 	}
-
-	typeWord(m, "tab")
-	m.Update(keyPress("enter"))
-	if m.input != "tab" || len(m.game.Found()) != 1 {
-		t.Errorf("a word shorter than %d letters should not be submitted", game.MinWordLength)
-	}
 }
 
 func TestCapitalLettersAreAccepted(t *testing.T) {
@@ -191,9 +185,12 @@ func TestTooShortKeepsInput(t *testing.T) {
 
 	typeWord(m, "tab")
 	m.Update(keyPress("enter"))
-	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;) too short, needs 4+ letters")
+	checkPreviousWord(t, m, "Previous word: tab (0) (・_・;) too short, needs at least 4 letters")
 	if m.input != "tab" {
 		t.Fatalf("input = %q, want a too-short word kept so it can be extended", m.input)
+	}
+	if rows := m.history.Rows(); len(rows) != 0 {
+		t.Errorf("history rows = %v, a too-short word should not be listed", rows)
 	}
 
 	typeWord(m, "le")

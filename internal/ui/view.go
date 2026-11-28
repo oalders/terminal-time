@@ -81,7 +81,7 @@ var reactions = map[game.Outcome]string{
 var reasons = map[game.Outcome]string{
 	game.AlreadyFound: "already found",
 	game.NotAWord:     "not in the word list",
-	game.TooShort:     fmt.Sprintf("too short, needs %d+ letters", game.MinWordLength),
+	game.TooShort:     fmt.Sprintf("too short, needs at least %d letters", game.MinWordLength),
 }
 
 func newHistoryTable() table.Model {
