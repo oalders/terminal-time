@@ -252,8 +252,8 @@ func (m *Model) place(page string, keys []key.Binding) string {
 // renders every key, so the footer's Width stays 0 and keys that don't fit
 // are dropped here.
 // The first and the last keys (submit and quit on the main page) matter
-// most, so the ones before the last go first. Of the last two, the first
-// stays.
+// most, so the ones before the last go first. When only those two are left
+// and still don't fit, the last goes, then the first.
 func (m *Model) footerView(keys []key.Binding) string {
 	keys = slices.Clone(keys)
 	for {
@@ -261,7 +261,8 @@ func (m *Model) footerView(keys []key.Binding) string {
 		if lipgloss.Width(v) <= m.frame().width || len(keys) == 0 {
 			return v
 		}
-		// Drop the key before the last, unless that is the first.
+		// Drop the key before the last. With two keys or fewer, that would
+		// be the first, so drop the last instead.
 		drop := max(len(keys)-2, 0) //nolint:mnd // the one before the last
 		if drop == 0 {
 			drop = len(keys) - 1
