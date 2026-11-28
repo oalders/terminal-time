@@ -1367,8 +1367,14 @@ func TestQuitSummaryListsEveryFoundWord(t *testing.T) {
 	resize(m, minWidth, minHeight)
 	got := m.QuitSummary()
 	// More lines than the window has: the summary is printed, not drawn.
-	if lipgloss.Height(got) <= minHeight || moreLine.MatchString(got) {
+	if lipgloss.Height(got) <= lipgloss.Height(m.View()) || moreLine.MatchString(got) ||
+		!strings.Contains(got, fmt.Sprintf("Words %d / %d", len(words), len(words))) {
 		t.Errorf("QuitSummary() should list all %d words, got\n%s", len(words), got)
+	}
+	for _, w := range words {
+		if !strings.Contains(got, w) {
+			t.Errorf("QuitSummary() should list %q", w)
+		}
 	}
 	if w := lipgloss.Width(got); w > minWidth {
 		t.Errorf("QuitSummary() is %d columns wide, want at most %d", w, minWidth)
