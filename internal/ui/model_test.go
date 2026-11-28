@@ -117,6 +117,31 @@ func TestTypingAndSubmitting(t *testing.T) {
 	}
 }
 
+func TestCapitalLettersAreAccepted(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	typeWord(m, "TaBlE")
+	if m.input != "table" {
+		t.Fatalf("input = %q, want capitals typed as lowercase", m.input)
+	}
+	typeWord(m, "Q") // not one of the letters in either case
+	if m.input != "table" {
+		t.Errorf("input = %q, a capital that isn't in play should be dropped", m.input)
+	}
+}
+
+func TestNonASCIIKeysAreDropped(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablekxyzi")
+
+	// strings.ToLower turns the Kelvin sign (U+212A) into an ASCII k.
+	typeWord(m, "\u212a")
+	if m.input != "" {
+		t.Errorf("input = %q, a non-ASCII key should not type a letter", m.input)
+	}
+}
+
 func TestViewWithNoAnswers(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio")

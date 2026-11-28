@@ -3,6 +3,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/table"
@@ -163,8 +164,14 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 	case "ctrl+h":
 		m.page = helpPage
 	default:
-		if s := key.String(); len(s) == 1 && m.game.HasLetter(rune(s[0])) {
-			m.input += s
+		// The game's letters are lowercase, so lowercase the key to let shift
+		// or caps lock still type them. Check the length first, so only
+		// single-byte (ASCII) keys get through: strings.ToLower maps some
+		// multi-byte runes, such as the Kelvin sign, to an ASCII letter.
+		if s := key.String(); len(s) == 1 {
+			if s = strings.ToLower(s); m.game.HasLetter(rune(s[0])) {
+				m.input += s
+			}
 		}
 	}
 }
