@@ -413,19 +413,22 @@ func main() {
 const fallbackWordList = "/usr/share/dict/words"
 
 // loadDictionary reads the aspell en_US master word list, falling back to
-// fallbackWordList if aspell is missing or prints nothing.
+// fallbackWordList if aspell is missing or yields no usable words.
 func loadDictionary() (*map[string]struct{}, error) {
 	output, err := exec.Command("aspell", "-d", "en_US", "dump", "master").Output()
-	if err == nil && len(output) > 0 {
+	if err == nil {
 		dictionary, err := parseWords(bytes.NewReader(output))
 		if err != nil {
 			return nil, fmt.Errorf("reading aspell output: %w", err)
 		}
-		return dictionary, nil
+		if len(*dictionary) > 0 {
+			return dictionary, nil
+		}
 	}
 	return loadWordFile(fallbackWordList)
 }
 
+// loadWordFile reads a word list with one word per line.
 func loadWordFile(path string) (*map[string]struct{}, error) {
 	file, err := os.Open(path)
 	if err != nil {

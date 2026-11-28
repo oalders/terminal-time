@@ -273,8 +273,8 @@ func TestLoadWordFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(*got) != 1 {
-		t.Errorf("loaded %d words, want 1", len(*got))
+	if words := slices.Sorted(maps.Keys(*got)); !slices.Equal(words, []string{"table"}) {
+		t.Errorf("loaded %v, want [table]", words)
 	}
 
 	if _, err := loadWordFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
