@@ -8,13 +8,13 @@ if [ ! -f "$ROOT/go.sum" ]; then
     exit 0
 fi
 
-BEFORE_MOD=$(md5sum "$ROOT/go.mod")
-BEFORE_SUM=$(md5sum "$ROOT/go.sum")
+BEFORE_MOD=$(cksum "$ROOT/go.mod")
+BEFORE_SUM=$(cksum "$ROOT/go.sum")
 
 OUTPUT=$(go mod tidy -v 2>&1)
 
-AFTER_MOD=$(md5sum "$ROOT/go.mod")
-AFTER_SUM=$(md5sum "$ROOT/go.sum")
+AFTER_MOD=$(cksum "$ROOT/go.mod")
+AFTER_SUM=$(cksum "$ROOT/go.sum")
 
 red=$'\e[1;31m'
 end=$'\e[0m'
