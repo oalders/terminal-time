@@ -19,9 +19,12 @@ func (m *Model) summaryView() string {
 	}
 	head = append(head, m.countLines(width)...)
 	missed := m.game.Missed()
-	if len(missed) == 0 {
+	switch {
+	case m.game.AnswerCount() == 0:
+		head = append(head, "", mutedStyle.Render("No words were possible this round."))
+	case len(missed) == 0:
 		head = append(head, "", goodStyle.Render("You found every word!"))
-	} else {
+	default:
 		head = append(head, "", boldStyle.Render(fmt.Sprintf("Missed %d", len(missed))))
 	}
 	lines := m.groupedLines(head, missed, width, f.paneHeight()-paneBorder)

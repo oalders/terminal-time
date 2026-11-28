@@ -664,6 +664,14 @@ func TestSummaryWhenEveryWordIsFound(t *testing.T) {
 	}
 }
 
+func TestSummaryWhenNoWordsWerePossible(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	if view := endRound(m); !strings.Contains(view, "No words were possible") || strings.Contains(view, "every word") {
+		t.Errorf("summary =\n%s\nwant it to say no words were possible", view)
+	}
+}
+
 func TestSummaryOfManyMissedWordsFits(t *testing.T) {
 	t.Parallel()
 	// 64 four-letter and 64 five-letter words over the round's letters.
