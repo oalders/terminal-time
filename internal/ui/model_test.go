@@ -353,3 +353,12 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 		t.Errorf("answer file = %v, want only this round's [joke]", got)
 	}
 }
+
+func TestInputLengthIsCapped(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	typeWord(m, strings.Repeat("a", maxInputLength+5))
+	if len(m.input) != maxInputLength {
+		t.Errorf("input length = %d, want it capped at %d", len(m.input), maxInputLength)
+	}
+}

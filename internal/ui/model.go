@@ -13,6 +13,10 @@ import (
 	"github.com/oalders/terminal-time/internal/game"
 )
 
+// maxInputLength caps the word being typed, so a held key or a paste can't
+// grow it without bound. It is far longer than any word the letters make.
+const maxInputLength = 30
+
 type page int
 
 const (
@@ -172,7 +176,7 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 		// or caps lock still type them. Check the length first, so only
 		// single-byte (ASCII) keys get through: strings.ToLower maps some
 		// multi-byte runes, such as the Kelvin sign, to an ASCII letter.
-		if s := key.String(); len(s) == 1 {
+		if s := key.String(); len(s) == 1 && len(m.input) < maxInputLength {
 			if s = strings.ToLower(s); m.game.HasLetter(rune(s[0])) {
 				m.input += s
 			}
