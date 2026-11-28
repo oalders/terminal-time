@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/oalders/terminal-time/internal/dictionary"
 )
@@ -18,8 +19,15 @@ const (
 	// PangramBonus is added to the score of a pangram, a word that uses every
 	// one of the round's letters at least once.
 	PangramBonus = 10
+	// CentreBonus is added to the score of a word that uses the centre
+	// letter. Using it is optional. Every pangram uses it, so a pangram
+	// scores both bonuses.
+	CentreBonus = 2
 
 	lettersPerVowel = 3
+	// rareLetters start few words, so RandomLetters doesn't make one of
+	// them the centre letter.
+	rareLetters = "jqxz"
 )
 
 // letterWeights holds Scrabble-style letter values used for scoring.
@@ -53,8 +61,10 @@ const (
 type Result struct {
 	Word    string
 	Outcome Outcome
-	// Points includes PangramBonus for a pangram.
+	// Points includes CentreBonus and PangramBonus where they apply.
 	Points int
+	// Centre is set when an Accepted word uses the centre letter.
+	Centre bool
 	// Pangram is set when an Accepted word uses every letter.
 	Pangram bool
 	// RankUp is set when an Accepted word lifts the score to a higher Rank.
@@ -64,6 +74,7 @@ type Result struct {
 // Game is one round: a set of letters and the words found so far.
 type Game struct {
 	letters       []rune
+	centre        rune
 	letterSet     map[rune]struct{}
 	dict          dictionary.Dictionary
 	found         map[string]int
@@ -74,14 +85,18 @@ type Game struct {
 	maxScore      int
 }
 
-// New starts a round with the given letters. It works out every answer the
-// dictionary allows for them, so the maximum score is known up front.
+// New starts a round with the given letters, the first of which is the
+// centre letter. It works out every answer the dictionary allows for them,
+// so the maximum score is known up front.
 func New(letters []rune, dict dictionary.Dictionary) *Game {
 	g := &Game{
 		letters:   slices.Clone(letters),
 		letterSet: make(map[rune]struct{}, len(letters)),
 		dict:      dict,
 		found:     make(map[string]int),
+	}
+	if len(letters) > 0 {
+		g.centre = letters[0]
 	}
 	for _, r := range letters {
 		g.letterSet[r] = struct{}{}
@@ -99,8 +114,12 @@ func New(letters []rune, dict dictionary.Dictionary) *Game {
 	return g
 }
 
-// Letters returns the round's letters in their current order.
+// Letters returns the round's letters in their current order. The centre
+// letter is always first.
 func (g *Game) Letters() []rune { return slices.Clone(g.letters) }
+
+// Centre returns the centre letter, or 0 in a round without letters.
+func (g *Game) Centre() rune { return g.centre }
 
 // HasLetter reports whether r is one of the round's letters.
 func (g *Game) HasLetter(r rune) bool {
@@ -108,10 +127,14 @@ func (g *Game) HasLetter(r rune) bool {
 	return ok
 }
 
-// Shuffle reorders the letters.
+// Shuffle reorders the letters, keeping the centre letter first.
 func (g *Game) Shuffle() {
-	rand.Shuffle(len(g.letters), func(i, j int) {
-		g.letters[i], g.letters[j] = g.letters[j], g.letters[i]
+	if len(g.letters) == 0 {
+		return
+	}
+	rest := g.letters[1:]
+	rand.Shuffle(len(rest), func(i, j int) {
+		rest[i], rest[j] = rest[j], rest[i]
 	})
 }
 
@@ -145,13 +168,14 @@ func (g *Game) Submit(word string) Result {
 	rankBefore := RankIndex(g.score, g.maxScore)
 	points := g.WordScore(word)
 	pangram := g.IsPangram(word)
+	centre := g.UsesCentre(word)
 	g.found[word] = points
 	g.score += points
 	if pangram {
 		g.foundPangrams++
 	}
 	return Result{
-		Word: word, Outcome: Accepted, Points: points, Pangram: pangram,
+		Word: word, Outcome: Accepted, Points: points, Pangram: pangram, Centre: centre,
 		RankUp: RankIndex(g.score, g.maxScore) > rankBefore,
 	}
 }
@@ -169,10 +193,20 @@ func (g *Game) IsPangram(word string) bool {
 	return len(seen) == len(g.letterSet)
 }
 
+// UsesCentre reports whether word can be formed and uses the centre letter.
+func (g *Game) UsesCentre(word string) bool {
+	return g.CanForm(word) && strings.ContainsRune(word, g.centre)
+}
+
 // WordScore is what word scores in this round: its letter values, plus
-// PangramBonus if it is a pangram. It doesn't check the dictionary.
+// CentreBonus if it uses the centre letter and PangramBonus if it is a
+// pangram. A pangram uses every letter, so it gets both. It doesn't check
+// the dictionary.
 func (g *Game) WordScore(word string) int {
 	points := Score(word)
+	if g.UsesCentre(word) {
+		points += CentreBonus
+	}
 	if g.IsPangram(word) {
 		points += PangramBonus
 	}
@@ -234,7 +268,8 @@ func Score(word string) int {
 }
 
 // RandomLetters deals size distinct letters: about a third vowels, the rest
-// consonants, with q only when u is also dealt.
+// consonants, with q only when u is also dealt. The first is the centre
+// letter, and is never one of rareLetters, so its bonus is within reach.
 func RandomLetters(size int) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
@@ -262,5 +297,13 @@ func RandomLetters(size int) []rune {
 	rand.Shuffle(len(letters), func(i, j int) {
 		letters[i], letters[j] = letters[j], letters[i]
 	})
+	// A third of the letters are vowels, so there is always a letter that
+	// isn't rare to put first.
+	for i, r := range letters {
+		if !strings.ContainsRune(rareLetters, r) {
+			letters[0], letters[i] = letters[i], letters[0]
+			break
+		}
+	}
 	return letters
 }

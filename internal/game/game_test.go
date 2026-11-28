@@ -31,7 +31,7 @@ func TestCanForm(t *testing.T) {
 
 func TestNewFindsAnswers(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New("table", "babble", "bat", "zebra"))
+	g := New([]rune("xtableyzio"), dictionary.New("table", "babble", "bat", "zebra"))
 
 	// zebra needs an r and bat is too short.
 	if want := []string{"babble", "table"}; !slices.Equal(g.Answers(), want) {
@@ -44,7 +44,7 @@ func TestNewFindsAnswers(t *testing.T) {
 
 func TestSubmit(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New("table", "zebra"))
+	g := New([]rune("xtableyzio"), dictionary.New("table", "zebra"))
 
 	if r := g.Submit("table"); r.Outcome != Accepted || r.Points != 7 || g.Score() != 7 {
 		t.Errorf("table: %+v, score %d; want accepted for 7", r, g.Score())
@@ -71,7 +71,7 @@ func TestSubmit(t *testing.T) {
 
 func TestShuffleKeepsLetters(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New())
+	g := New([]rune("xtableyzio"), dictionary.New())
 	g.Shuffle()
 	if got := slices.Sorted(slices.Values(g.Letters())); string(got) != "abeilotxyz" {
 		t.Errorf("letters after shuffle = %q", string(got))
@@ -123,7 +123,7 @@ func TestRandomLetters(t *testing.T) {
 
 func TestPangram(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("nightmares"), dictionary.New("nightmares", "nightmare", "smearing"))
+	g := New([]rune("hnigtmares"), dictionary.New("nightmares", "nightmare", "smearing"))
 
 	tests := []struct {
 		word string
@@ -145,9 +145,12 @@ func TestPangram(t *testing.T) {
 	if g.PangramCount() != 1 {
 		t.Errorf("PangramCount = %d, want 1", g.PangramCount())
 	}
-	want := Score("nightmares") + PangramBonus + Score("nightmare") + Score("smearing")
+	// The centre letter is h, so smearing alone misses its bonus. A pangram
+	// uses every letter, the centre included, so it gets both bonuses.
+	want := Score("nightmares") + PangramBonus + CentreBonus +
+		Score("nightmare") + CentreBonus + Score("smearing")
 	if g.MaxScore() != want {
-		t.Errorf("MaxScore = %d, want %d with the pangram bonus", g.MaxScore(), want)
+		t.Errorf("MaxScore = %d, want %d with the bonuses", g.MaxScore(), want)
 	}
 
 	if r := g.Submit("smearing"); r.Pangram || r.Points != Score("smearing") {
@@ -157,8 +160,8 @@ func TestPangram(t *testing.T) {
 		t.Errorf("FoundPangramCount = %d before the pangram, want 0", g.FoundPangramCount())
 	}
 	r := g.Submit("nightmares")
-	if !r.Pangram || r.Outcome != Accepted || r.Points != Score("nightmares")+PangramBonus {
-		t.Errorf("nightmares: %+v, want a pangram with the bonus", r)
+	if !r.Pangram || !r.Centre || r.Outcome != Accepted || r.Points != Score("nightmares")+PangramBonus+CentreBonus {
+		t.Errorf("nightmares: %+v, want a pangram with both bonuses", r)
 	}
 	if g.Points("nightmares") != r.Points || g.Score() != Score("smearing")+r.Points {
 		t.Errorf("Points = %d, Score = %d; want the bonus counted", g.Points("nightmares"), g.Score())
@@ -173,7 +176,7 @@ func TestPangram(t *testing.T) {
 
 func TestNoPangrams(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New("table"))
+	g := New([]rune("xtableyzio"), dictionary.New("table"))
 	if g.PangramCount() != 0 || g.MaxScore() != Score("table") {
 		t.Errorf("PangramCount = %d, MaxScore = %d; want no pangrams and no bonus", g.PangramCount(), g.MaxScore())
 	}
@@ -184,7 +187,7 @@ func TestNoPangrams(t *testing.T) {
 
 func TestMissed(t *testing.T) {
 	t.Parallel()
-	g := New([]rune("tablexyzio"), dictionary.New("table", "babble", "bloat", "zebra"))
+	g := New([]rune("xtableyzio"), dictionary.New("table", "babble", "bloat", "zebra"))
 	if want := []string{"babble", "bloat", "table"}; !slices.Equal(g.Missed(), want) {
 		t.Errorf("Missed = %v before any word, want every answer %v", g.Missed(), want)
 	}
@@ -197,5 +200,50 @@ func TestMissed(t *testing.T) {
 	g.Submit("table")
 	if got := g.Missed(); len(got) != 0 {
 		t.Errorf("Missed = %v, want none once every answer is found", got)
+	}
+}
+
+func TestCentreBonus(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New("table", "able", "bloat"))
+	if g.Centre() != 't' {
+		t.Fatalf("Centre = %q, want the first letter", g.Centre())
+	}
+	// able has no t, so it scores no bonus but still counts.
+	want := Score("table") + CentreBonus + Score("able") + Score("bloat") + CentreBonus
+	if g.MaxScore() != want {
+		t.Errorf("MaxScore = %d, want %d with the centre bonus", g.MaxScore(), want)
+	}
+	if r := g.Submit("able"); r.Outcome != Accepted || r.Centre || r.Points != Score("able") {
+		t.Errorf("able: %+v, want accepted without the centre bonus", r)
+	}
+	if r := g.Submit("table"); r.Outcome != Accepted || !r.Centre || r.Points != Score("table")+CentreBonus {
+		t.Errorf("table: %+v, want accepted with the centre bonus", r)
+	}
+	if g.Points("table") != Score("table")+CentreBonus || g.Score() != Score("able")+Score("table")+CentreBonus {
+		t.Errorf("Points(table) = %d, Score = %d; want the bonus counted", g.Points("table"), g.Score())
+	}
+	if g.UsesCentre("tat") || g.UsesCentre("tablesx") {
+		t.Error("UsesCentre should be false for a word that can't be formed")
+	}
+}
+
+func TestShuffleKeepsCentre(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New())
+	for range 50 {
+		g.Shuffle()
+		if g.Letters()[0] != 't' || g.Centre() != 't' {
+			t.Fatalf("after shuffle letters = %q, Centre = %q; want t kept first", string(g.Letters()), g.Centre())
+		}
+	}
+}
+
+func TestRandomCentreIsNotRare(t *testing.T) {
+	t.Parallel()
+	for range 500 {
+		if letters := RandomLetters(LetterCount); strings.ContainsRune(rareLetters, letters[0]) {
+			t.Fatalf("centre letter of %q is rare", string(letters))
+		}
 	}
 }

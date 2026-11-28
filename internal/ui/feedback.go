@@ -101,8 +101,8 @@ func (m *Model) updateFeedback(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 // resultToast describes a submitted word: its points and a cheer if it
-// scored, with a pangram banner, a new rank, both or neither below; or why
-// it didn't score.
+// scored, with any of a pangram banner, the centre letter bonus and a new
+// rank below; or why it didn't score.
 func resultToast(r game.Result) toast {
 	if r.Outcome != game.Accepted {
 		return toast{
@@ -111,8 +111,14 @@ func resultToast(r game.Result) toast {
 		}
 	}
 	t := toast{head: fmt.Sprintf("+%d %s %s", r.Points, r.Word, reactions[r.Outcome]), style: goodStyle}
-	if r.Pangram {
+	// Every pangram uses the centre letter, so its banner stands for both
+	// bonuses. Noting the centre too would push "rank up!" off a narrow
+	// board.
+	switch {
+	case r.Pangram:
 		t.notes = append(t.notes, note{pangramBanner, pangramStyle})
+	case r.Centre:
+		t.notes = append(t.notes, note{centreNote, centreStyle})
 	}
 	if r.RankUp {
 		t.notes = append(t.notes, note{"rank up!", rankUpStyle})
