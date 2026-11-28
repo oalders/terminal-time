@@ -238,7 +238,7 @@ func TestAnswerFile(t *testing.T) {
 	if got, want := strings.Fields(string(content)), []string{"babble", "table"}; !slices.Equal(got, want) {
 		t.Errorf("answer file = %v, want %v", got, want)
 	}
-	if strings.Contains(m.View(), "Could not write") {
+	if strings.Contains(m.View(), "Error writing") {
 		t.Error("view should not report an error after a successful write")
 	}
 }
@@ -252,7 +252,46 @@ func TestAnswerFileWriteFailure(t *testing.T) {
 	if m.page != mainPage || m.game.AnswerCount() != 1 {
 		t.Fatal("the round should start even when the answer file can't be written")
 	}
-	if !strings.Contains(m.View(), "Could not write the answer file") {
+	if !strings.Contains(m.View(), "Error writing the answer file: open ") {
 		t.Error("view should report the failed write")
+	}
+}
+
+func TestNoAnswerFileByDefault(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	// Without the flag there is no path, so an unconditional write would fail
+	// and set the error.
+	if m.answerErr != nil || strings.Contains(m.View(), "Error writing") {
+		t.Errorf("nothing should be written without -answers, got %v", m.answerErr)
+	}
+}
+
+func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "later")
+	path := filepath.Join(dir, "answers.txt")
+	m := New(nil, path)
+	m.dict = dictionary.New("table", "joke")
+
+	m.startRound([]rune("tablexyzio"))
+	if m.answerErr == nil {
+		t.Fatal("expected a write error while the directory is missing")
+	}
+
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.startRound([]rune("tablexyzio"))
+	m.startRound([]rune("jokeabcdfg"))
+	if m.answerErr != nil || strings.Contains(m.View(), "Error writing") {
+		t.Errorf("error should clear once a later round writes the file: %v", m.answerErr)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(content)); !slices.Equal(got, []string{"joke"}) {
+		t.Errorf("answer file = %v, want only this round's [joke]", got)
 	}
 }

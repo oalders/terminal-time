@@ -17,10 +17,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```sh
 go run .                # play the game (needs an interactive terminal)
-go run . -answers FILE # also write each round's possible words to FILE
+go run . -answers FILE  # also write the round's possible words to FILE, overwritten each round
 go build ./...
-precious lint --all   # golangci-lint (.golangci.yml) + gofumpt + go.mod tidiness check
-precious tidy --all   # apply gofumpt and golangci-lint --fix
+precious lint --all     # golangci-lint (.golangci.yml) + gofumpt + go.mod tidiness check
+precious tidy --all     # apply gofumpt and golangci-lint --fix
 
 go test ./...                               # all tests
 go test -run TestSubmit ./internal/game     # a single test
@@ -39,6 +39,6 @@ Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` buil
 - **Dictionary:** `Init()` returns a command that calls the `Loader` passed to `ui.New` and sends the result to `Update` as a `dictionaryLoadedMsg`. `dictionary.Load` runs `aspell -d en_US dump master` directly (no shell) and falls back to `/usr/share/dict/words` if aspell fails or yields no usable words. Both go through `dictionary.Parse`, which keeps only words made of the lowercase letters a to z, so proper nouns, possessives and accented words are dropped. The splash page ignores key presses until the dictionary is set, because a round needs it. If loading fails, the program quits and `main` prints `Model.Err()` once the terminal is restored.
 - **Word rules** (`internal/game`): `CanForm` checks letter membership, not counts, on purpose, because letters can be reused within a word (the game is inspired by the NYT Spelling Bee). A word scores once; see `Submit` and `Outcome` in `game.go`.
 - **Found-words table:** `refreshHistory` rebuilds the table's rows in `Update` after a round starts or a word is submitted. `View` only renders it.
-- **Answer file:** with `-answers FILE`, `startRound` writes every answer to FILE. Nothing is written without the flag. A failed write doesn't stop the round; it is kept in `answerErr` and shown in the main view, because printing while the TUI owns the screen would corrupt it.
+- **Answer file:** with `-answers FILE`, `startRound` writes every answer to FILE. A failed write doesn't stop the round and is shown in the main view, not printed; see the comment in `startRound`.
 - **Layout:** `renderView(left, right)` joins two fixed-width (78) panes side by side, each at least `minHeight` (40) lines tall, styled with `leftStyle` and `rightStyle`.
 - **Letter display:** `lettersTemplate` in `view.go` has exactly 10 `%s` slots, one per letter. If you change `game.LetterCount`, change that template too.

@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	answerFile := flag.String("answers", "", "write each round's possible words to `file` (spoilers)")
+	answerFile := flag.String("answers", "", "write each round's possible words to `file`, overwriting it (spoilers)")
 	flag.Parse()
 
 	m := ui.New(dictionary.Load, *answerFile)
