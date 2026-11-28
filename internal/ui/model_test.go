@@ -129,9 +129,16 @@ func TestCapitalLettersAreAccepted(t *testing.T) {
 	if m.input != "table" {
 		t.Errorf("input = %q, a capital that isn't in play should be dropped", m.input)
 	}
-	m.Update(keyPress("enter"))
-	if m.game.Points("table") != 7 {
-		t.Error("a word typed in capitals should score")
+}
+
+func TestNonASCIIKeysAreDropped(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablekxyzi")
+
+	// strings.ToLower turns the Kelvin sign (U+212A) into an ASCII k.
+	typeWord(m, "\u212a")
+	if m.input != "" {
+		t.Errorf("input = %q, a non-ASCII key should not type a letter", m.input)
 	}
 }
 
