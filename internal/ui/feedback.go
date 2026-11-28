@@ -152,12 +152,21 @@ func (m *Model) toastView(width int) string {
 	return cut.Render(style(m.toast.style).Render(m.toast.head)) + "\n" + cut.Render(strings.Join(notes, " "))
 }
 
-// tileStyle is the style for a letter tile, lit up while the tiles flash.
-// Big tiles have a border; small ones are a coloured block.
-func (m *Model) tileStyle(big bool) lipgloss.Style {
-	style := smallTileStyle
-	if big {
+// tileStyle is the style for a letter tile, or the centre letter's, lit up
+// while the tiles flash. Big tiles have a border; small ones are a coloured
+// block. The centre tile keeps its fill when the tiles flash, so it can't be
+// lost among them; a big one lights up its border.
+func (m *Model) tileStyle(big, centre bool) lipgloss.Style {
+	var style lipgloss.Style
+	switch {
+	case big && centre:
+		style = bigCentreTileStyle
+	case big:
 		style = bigTileStyle
+	case centre:
+		style = smallCentreTileStyle
+	default:
+		style = smallTileStyle
 	}
 	var c lipgloss.AdaptiveColor
 	switch m.flash {
@@ -168,7 +177,12 @@ func (m *Model) tileStyle(big bool) lipgloss.Style {
 	case pangramFlash:
 		c = warn
 	}
-	if big {
+	switch {
+	case centre && big:
+		return style.BorderForeground(c)
+	case centre:
+		return style
+	case big:
 		return style.BorderForeground(c).Foreground(c)
 	}
 	return style.UnsetBackground().Reverse(true).Foreground(c)
