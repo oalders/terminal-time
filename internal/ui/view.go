@@ -54,9 +54,8 @@ Your rank climbs as your share of the maximum score grows.`
 	// inputWidth is the cells for the word being typed and the cursor. A
 	// longer word shows its end, so the box keeps its size.
 	inputWidth = 20
-	// tileGap is the least space between the input box and a side tile.
-	tileGap        = 2
-	smallTileGap   = 1
+	// tileGap separates the tiles in a row of the hive.
+	tileGap        = 1
 	maxLadderWidth = 48
 	// maxErrorLines caps the answer-file error on the board, so a long one
 	// can't push the game out of the pane.
@@ -68,19 +67,19 @@ Your rank climbs as your share of the maximum score grows.`
 	helpKeyGap = 2
 )
 
-// The letter tiles form a ring around the input box: a full top and bottom
-// row, and a tile on each side of the box. ringSlots must equal
-// game.LetterCount; the two array declarations below stop the build if they
-// differ.
-const (
-	ringEdgeTiles = 4
-	ringSideTiles = 2
-	ringSlots     = 2*ringEdgeTiles + ringSideTiles
-)
+// hiveRows packs the letter tiles around the centre letter, which is
+// game.Letters()[0]: each row lists the index in Letters of its tiles. The
+// centre is in the middle of the middle row. The bottom row has one tile
+// more and sits half a tile out from the rows above, like a honeycomb.
+// hiveSlots must equal game.LetterCount; the two array declarations below
+// stop the build if they differ, and TestHiveOrder checks hiveRows.
+var hiveRows = [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8, 9}}
+
+const hiveSlots = 10
 
 var (
-	_ [ringSlots - game.LetterCount]struct{}
-	_ [game.LetterCount - ringSlots]struct{}
+	_ [hiveSlots - game.LetterCount]struct{}
+	_ [game.LetterCount - hiveSlots]struct{}
 )
 
 var (
@@ -99,7 +98,7 @@ var (
 	// the sidebar.
 	pangramStyle     = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
 	pangramWordStyle = lipgloss.NewStyle().Bold(true).Foreground(warn)
-	centreStyle      = lipgloss.NewStyle().Bold(true).Foreground(good)
+	centreStyle      = lipgloss.NewStyle().Bold(true).Foreground(centreBg)
 	latestStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	rankUpStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	errorStyle       = lipgloss.NewStyle().Foreground(bad)
@@ -108,6 +107,10 @@ var (
 	emptyStyle       = lipgloss.NewStyle().Foreground(subtle)
 	smallTileStyle   = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
 	bigTileStyle     = smallTileStyle.UnsetBackground().Border(lipgloss.RoundedBorder()).BorderForeground(accent)
+	// The centre letter's tile is filled with the centre colour, and a big
+	// one has a thick border, so it stands out even while the tiles flash.
+	smallCentreTileStyle = smallTileStyle.Foreground(centreFg).Background(centreBg)
+	bigCentreTileStyle   = smallCentreTileStyle.Border(lipgloss.ThickBorder()).BorderForeground(centreBg)
 	// Width includes the padding, but not the border.
 	inputStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -407,11 +410,12 @@ func (m *Model) header(width int) string {
 	return headerStyle.Width(width).MaxWidth(width).Render(line)
 }
 
-// board is the ring of letters around the input, the toast and the rank
+// board is the hive of letters, the input below it, the toast and the rank
 // ladder.
 func (m *Model) board(l boardLayout, width int) string {
 	sections := []string{
-		m.ring(l.bigTiles),
+		m.hive(l.bigTiles),
+		m.inputBox(),
 		m.toastView(width),
 		m.ladder(min(width, maxLadderWidth)),
 	}
@@ -426,47 +430,33 @@ func (m *Model) board(l boardLayout, width int) string {
 	return strings.Join(sections, sep)
 }
 
-// ring draws the letters as tiles around the input box.
-func (m *Model) ring(big bool) string {
-	style, gap := m.tileStyle(big), smallTileGap
-	if big {
-		gap = tileGap
-	}
+// hive draws the letters as tiles packed around the centre letter, in the
+// rows of hiveRows. Each row but the last is indented half a tile and its
+// gap, so the last row's tiles sit between theirs.
+func (m *Model) hive(big bool) string {
 	letters := m.game.Letters()
-	tiles := make([]string, len(letters))
-	for i, r := range letters {
-		tiles[i] = style.Render(strings.ToUpper(string(r)))
-	}
-
-	input := m.inputBox()
-	space := strings.Repeat(" ", gap)
-	middle := lipgloss.JoinHorizontal(lipgloss.Center,
-		tiles[ringEdgeTiles], space, input, space, tiles[ringEdgeTiles+1])
-	width := lipgloss.Width(middle)
-	top := spread(width, tiles[:ringEdgeTiles])
-	bottom := spread(width, tiles[ringEdgeTiles+ringSideTiles:])
-	return lipgloss.JoinVertical(lipgloss.Left, top, middle, bottom)
-}
-
-// spread lays tiles out in a row width cells wide, the first and the last at
-// the ends and the rest evenly between them.
-func spread(width int, tiles []string) string {
-	used := 0
-	for _, t := range tiles {
-		used += lipgloss.Width(t)
-	}
-	free := max(width-used, 0)
-	gaps := len(tiles) - 1
-	parts := make([]string, 0, 2*len(tiles)) //nolint:mnd // A tile and a gap each.
-	for i, t := range tiles {
-		if i > 0 {
-			// Share the free cells out so the gaps differ by at most one.
-			n := free*i/gaps - free*(i-1)/gaps
-			parts = append(parts, strings.Repeat(" ", n))
+	style, centreTile := m.tileStyle(big, false), m.tileStyle(big, true)
+	space := strings.Repeat(" ", tileGap)
+	rows := make([]string, len(hiveRows))
+	for i, row := range hiveRows {
+		var parts []string
+		for j, k := range row {
+			s := style
+			if k == 0 {
+				s = centreTile
+			}
+			if j > 0 {
+				parts = append(parts, space)
+			}
+			parts = append(parts, s.Render(strings.ToUpper(string(letters[k]))))
 		}
-		parts = append(parts, t)
+		if i < len(hiveRows)-1 {
+			half := (lipgloss.Width(parts[0]) + tileGap) / 2 //nolint:mnd // Half a tile and its gap.
+			parts = append([]string{strings.Repeat(" ", half)}, parts...)
+		}
+		rows[i] = lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+	return block(lipgloss.JoinVertical(lipgloss.Left, rows...))
 }
 
 // inputBox shows what the player has typed, followed by a cursor. A word too
@@ -662,7 +652,7 @@ func (m *Model) columns(words []string, width int) []wordRow {
 			if c > 0 {
 				b.WriteString(strings.Repeat(" ", columnGap))
 			}
-			b.WriteString(m.wordStyle(words[i]).Render(labels[i]))
+			b.WriteString(markCentre(labels[i], m.game.Centre(), m.wordStyle(words[i])))
 			if c < cols-1 && i+rows < len(words) {
 				b.WriteString(strings.Repeat(" ", colWidth-lipgloss.Width(labels[i])))
 			}
@@ -682,4 +672,21 @@ func (m *Model) wordStyle(word string) lipgloss.Style {
 		return pangramWordStyle
 	}
 	return lipgloss.NewStyle()
+}
+
+// markCentre renders s in style, with each centre letter in it underlined in
+// the centre colour, so a word that earned the centre bonus shows it without
+// taking up a cell more.
+func markCentre(s string, centre rune, style lipgloss.Style) string {
+	mark := style.Underline(true).Foreground(centreBg)
+	var b strings.Builder
+	for i, run := range strings.Split(s, string(centre)) {
+		if i > 0 {
+			b.WriteString(mark.Render(string(centre)))
+		}
+		if run != "" {
+			b.WriteString(style.Render(run))
+		}
+	}
+	return b.String()
 }

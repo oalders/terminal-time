@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 	"github.com/oalders/terminal-time/internal/dictionary"
 	"github.com/oalders/terminal-time/internal/game"
 )
@@ -841,8 +844,8 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m.Update(keyPress("a"))
 		m.startRound([]rune("xtableyzio"))
 		checkFits(t, m, "main page")
-		if !ringShown(m) {
-			t.Errorf("at %dx%d the main page should show the ring of letter tiles", size[0], size[1])
+		if !hiveShown(m) {
+			t.Errorf("at %dx%d the main page should show the hive of letter tiles", size[0], size[1])
 		}
 		// The longest toast, a long input and an answer file
 		// error all at once.
@@ -865,13 +868,13 @@ func TestViewFitsTheWindow(t *testing.T) {
 	}
 }
 
-// ringShown reports whether every line of the small or the big ring appears
+// hiveShown reports whether every line of the small or the big hive appears
 // in the view.
-func ringShown(m *Model) bool {
+func hiveShown(m *Model) bool {
 	view := m.View()
 	for _, big := range []bool{false, true} {
 		shown := true
-		for _, line := range strings.Split(m.ring(big), "\n") {
+		for _, line := range strings.Split(m.hive(big), "\n") {
 			// A blank line would match any view, so it proves nothing.
 			if strings.TrimSpace(line) != "" && !strings.Contains(view, line) {
 				shown = false
@@ -884,19 +887,83 @@ func ringShown(m *Model) bool {
 	return false
 }
 
-func TestRingOrder(t *testing.T) {
+func TestHiveOrder(t *testing.T) {
 	t.Parallel()
+	// Every letter has exactly one tile.
+	var seen []int
+	for _, row := range hiveRows {
+		seen = append(seen, row...)
+	}
+	slices.Sort(seen)
+	if len(seen) != game.LetterCount {
+		t.Fatalf("hiveRows = %v, want each of the %d letters once", hiveRows, game.LetterCount)
+	}
+	for i, k := range seen {
+		if i != k {
+			t.Fatalf("hiveRows = %v, want each of the %d letters once", hiveRows, game.LetterCount)
+		}
+	}
+
 	m := newTestModel(t, "xtableyzio", "table")
 	for _, big := range []bool{false, true} {
-		// Keep only the letters, dropping the big tiles' borders.
+		// Keep only the letters, dropping the big tiles' borders. The centre
+		// letter x is in the middle of the middle row.
 		got := strings.Map(func(r rune) rune {
 			if r >= 'A' && r <= 'Z' {
 				return r
 			}
 			return -1
-		}, m.ring(big))
-		if got != "XTABLEYZIO" {
-			t.Errorf("ring(%v) reads %q, want the letters in order", big, got)
+		}, m.hive(big))
+		if got != "TABLXEYZIO" {
+			t.Errorf("hive(%v) reads %q, want the letters row by row around the centre", big, got)
+		}
+	}
+	// Only the centre's big tile has a thick border, so it stands out even
+	// without colour, and while the tiles flash.
+	for _, f := range []flash{noFlash, wordFlash, pangramFlash} {
+		m.flash = f
+		lines := strings.Split(m.hive(true), "\n")
+		if !strings.Contains(lines[4], "│ L │ ┃ X ┃ │ E │") || strings.Count(m.hive(true), "┃") != 2 {
+			t.Errorf("with flash %d the big hive is\n%s\nwant only the centre X marked", f, m.hive(true))
+		}
+	}
+}
+
+func TestHiveIsTight(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "xtableyzio", "table")
+	// The bottom row of four is the widest: four tiles and three gaps.
+	for big, want := range map[bool]int{false: 4*3 + 3, true: 4*5 + 3} {
+		if got := lipgloss.Width(m.hive(big)); got != want {
+			t.Errorf("hive(%v) is %d cells wide, want %d", big, got, want)
+		}
+	}
+	// The rows of three sit half a tile in from the bottom row, like a
+	// honeycomb.
+	lines := strings.Split(m.hive(false), "\n")
+	if strings.Index(lines[0], "T")-strings.Index(lines[2], "Y") != 2 {
+		t.Errorf("the small hive should stagger its rows, got\n%s", m.hive(false))
+	}
+}
+
+func TestInputIsBelowTheHive(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "xtableyzio", "table")
+	bottomRow := regexp.MustCompile(`Y\W+Z\W+I\W+O`)
+	for _, size := range [][2]int{{defaultWidth, defaultHeight}, {60, 30}, {minWidth, minHeight}} {
+		resize(m, size[0], size[1])
+		lines := strings.Split(m.View(), "\n")
+		input, bottom := -1, -1
+		for i, l := range lines {
+			if strings.Contains(l, "type a word") {
+				input = i
+			}
+			if bottomRow.MatchString(l) && bottom < 0 {
+				bottom = i
+			}
+		}
+		if input < 0 || bottom < 0 || input <= bottom {
+			t.Errorf("at %dx%d the input (line %d) should be below the letters (line %d)", size[0], size[1], input, bottom)
 		}
 	}
 }
@@ -963,7 +1030,7 @@ func TestLongAnswerErrorStillFits(t *testing.T) {
 	checkFits(t, m, "main page with a long error")
 	// The error is cut, not the game.
 	view := m.View()
-	if !ringShown(m) || !strings.Contains(view, "Words ") || !strings.Contains(view, "Score ") {
+	if !hiveShown(m) || !strings.Contains(view, "Words ") || !strings.Contains(view, "Score ") {
 		t.Error("a long error should not push the letters or the stats out of the pane")
 	}
 	if !strings.Contains(view, "a very long error") {
@@ -1036,7 +1103,7 @@ func TestPangramIsCelebrated(t *testing.T) {
 	resize(m, minWidth, minHeight)
 	checkFits(t, m, "main page after a pangram")
 	if view := m.View(); !strings.Contains(view, "PANGRAM") || !strings.Contains(view, "rank up!") ||
-		!strings.Contains(header(m), top) || !ringShown(m) {
+		!strings.Contains(header(m), top) || !hiveShown(m) {
 		t.Errorf("a small window should still show the pangram banner, the rank up, the rank %q and the letters", top)
 	}
 
@@ -1158,10 +1225,10 @@ func TestHeader(t *testing.T) {
 }
 
 // boardAndSidebarRows returns the rows of the view holding the top of the
-// ring and the sidebar's word count.
+// hive and the sidebar's word count.
 func boardAndSidebarRows(t *testing.T, m *Model) (int, int) {
 	t.Helper()
-	ringTop := strings.Split(m.ring(true), "\n")[0]
+	ringTop := strings.Split(m.hive(true), "\n")[0]
 	board, sidebar := -1, -1
 	for i, line := range strings.Split(m.View(), "\n") {
 		if board < 0 && strings.Contains(line, ringTop) {
@@ -1172,7 +1239,7 @@ func boardAndSidebarRows(t *testing.T, m *Model) (int, int) {
 		}
 	}
 	if board < 0 || sidebar < 0 {
-		t.Fatalf("at %dx%d the view should show the ring and the sidebar", m.width, m.height)
+		t.Fatalf("at %dx%d the view should show the hive and the sidebar", m.width, m.height)
 	}
 	return board, sidebar
 }
@@ -1185,7 +1252,7 @@ func TestWideAndNarrowLayouts(t *testing.T) {
 		t.Error("a wide window should put the sidebar beside the board")
 	}
 	resize(m, wideWidth-1, 30)
-	if board, sidebar := boardAndSidebarRows(t, m); sidebar < board+lipgloss.Height(m.ring(true)) {
+	if board, sidebar := boardAndSidebarRows(t, m); sidebar < board+lipgloss.Height(m.hive(true)) {
 		t.Error("a narrow window should put the sidebar below the board")
 	}
 }
@@ -1230,5 +1297,26 @@ func TestHelpMentionsCentreBonus(t *testing.T) {
 	want := fmt.Sprintf("A word that uses the centre letter scores %d bonus points.", game.CentreBonus)
 	if !strings.Contains(m.View(), want) {
 		t.Error("help should explain the centre letter bonus")
+	}
+}
+
+func TestMarkCentre(t *testing.T) {
+	t.Parallel()
+	// Tests have no colour, so render in colour on a renderer of their own.
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.ANSI256)
+	style := r.NewStyle().Bold(true)
+	for _, word := range []string{"table", "tablet", "bale", "tt"} {
+		got := markCentre(word, 't', style)
+		if ansi.Strip(got) != word || lipgloss.Width(got) != len(word) {
+			t.Errorf("markCentre(%q) = %q, want the word with no extra cells", word, got)
+		}
+		underlined := strings.Count(got, style.Underline(true).Foreground(centreBg).Render("t"))
+		if want := strings.Count(word, "t"); underlined != want {
+			t.Errorf("markCentre(%q) marks %d letters, want %d", word, underlined, want)
+		}
+	}
+	if got := markCentre("bale", 't', style); got != style.Render("bale") {
+		t.Errorf("a word without the centre letter is rendered %q, want it unmarked", got)
 	}
 }
