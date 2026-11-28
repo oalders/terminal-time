@@ -269,7 +269,8 @@ func Score(word string) int {
 
 // RandomLetters deals size distinct letters: about a third vowels, the rest
 // consonants, with q only when u is also dealt. The first is the centre
-// letter, and is never one of rareLetters, so its bonus is within reach.
+// letter. From 3 letters up it is never one of rareLetters, so its bonus is
+// within reach.
 func RandomLetters(size int) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
@@ -297,8 +298,8 @@ func RandomLetters(size int) []rune {
 	rand.Shuffle(len(letters), func(i, j int) {
 		letters[i], letters[j] = letters[j], letters[i]
 	})
-	// A third of the letters are vowels, so there is always a letter that
-	// isn't rare to put first.
+	// From 3 letters up, at least one is a vowel, and no vowel is rare, so
+	// there is a letter that isn't rare to put first.
 	for i, r := range letters {
 		if !strings.ContainsRune(rareLetters, r) {
 			letters[0], letters[i] = letters[i], letters[0]

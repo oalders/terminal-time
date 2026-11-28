@@ -223,8 +223,8 @@ func TestCentreBonus(t *testing.T) {
 	if g.Points("table") != Score("table")+CentreBonus || g.Score() != Score("able")+Score("table")+CentreBonus {
 		t.Errorf("Points(table) = %d, Score = %d; want the bonus counted", g.Points("table"), g.Score())
 	}
-	if g.UsesCentre("tat") || g.UsesCentre("tablesx") {
-		t.Error("UsesCentre should be false for a word that can't be formed")
+	if !g.UsesCentre("table") || g.UsesCentre("able") || g.UsesCentre("tatq") || g.UsesCentre("tat") {
+		t.Error("UsesCentre should be true only for a playable word with a t")
 	}
 }
 
