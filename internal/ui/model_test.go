@@ -57,11 +57,11 @@ func TestSplashWaitsForDictionary(t *testing.T) {
 	}
 
 	m.Update(m.Init()())
-	if !strings.Contains(m.View(), "Press any letter key to begin") {
-		t.Error("splash page should prompt for a key once the dictionary has loaded")
+	if view := m.View(); !strings.Contains(view, "Press any key to begin") || !strings.Contains(view, "any key start") {
+		t.Error("splash page should prompt for any key once the dictionary has loaded")
 	}
 
-	m.Update(keyPress("a"))
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.page != mainPage {
 		t.Fatalf("page = %d, want the main page after a key press", m.page)
 	}
@@ -410,9 +410,12 @@ func TestHelpPage(t *testing.T) {
 	if m.page != helpPage || !strings.Contains(m.View(), "at least 4 letters") {
 		t.Fatal("ctrl+h should show the help page")
 	}
-	m.Update(keyPress("x"))
+	if !strings.Contains(m.View(), "any key back to the game") {
+		t.Error("the help page's footer should say any key goes back")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if m.page != mainPage {
-		t.Error("any key should leave the help page")
+		t.Error("any key, not just a letter, should leave the help page")
 	}
 }
 
@@ -615,7 +618,18 @@ func TestNewGameConfirmation(t *testing.T) {
 	if m.page != summaryPage || len(m.game.Found()) != 1 {
 		t.Fatal("confirming should sum up the round before starting another")
 	}
-	m.Update(keyPress("x"))
+	// A second y, as from pressing it twice quickly, or any other key but
+	// enter, keeps the summary up.
+	for _, k := range []tea.KeyMsg{keyPress("y"), keyPress("x"), {Type: tea.KeySpace}, {Type: tea.KeyEsc}} {
+		m.Update(k)
+		if m.page != summaryPage {
+			t.Fatalf("%q should not leave the summary", k)
+		}
+	}
+	if footer := m.View(); !strings.Contains(footer, "enter next round") {
+		t.Error("the summary's footer should say enter starts the next round")
+	}
+	m.Update(keyPress("enter"))
 	if m.page != mainPage || len(m.game.Found()) != 0 || m.last != nil ||
 		!strings.HasPrefix(sidebarText(m), "Words 0 / ") {
 		t.Error("leaving the summary should start a fresh round")
@@ -950,6 +964,31 @@ func TestLongAnswerErrorStillFits(t *testing.T) {
 	}
 	if !strings.Contains(view, "a very long error") {
 		t.Error("the start of the error should still be shown")
+	}
+	if !strings.Contains(view, "…") {
+		t.Error("a cut error should end with an ellipsis")
+	}
+
+	// A short error is shown whole, with no ellipsis.
+	m.answerErr = errors.New("disk full")
+	if view := m.View(); !strings.Contains(view, "Error disk full") || strings.Contains(view, "…") {
+		t.Error("a short error should be shown whole")
+	}
+}
+
+func TestClip(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"short", "short"},
+		{"one two three", "one two three"}, // two lines once wrapped
+		{"one two three four", "one two\nthree…"},
+		{"one two abcdefghijklm", "one two\nabcdefgh…"},
+	} {
+		if got := clip(tc.in, 9, 2); got != tc.want {
+			t.Errorf("clip(%q, 9, 2) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 
