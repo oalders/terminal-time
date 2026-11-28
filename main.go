@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -10,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode"
 
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/table"
@@ -409,44 +410,51 @@ func main() {
 	}
 }
 
+const fallbackWordList = "/usr/share/dict/words"
+
+// loadDictionary reads the aspell en_US master word list, falling back to
+// fallbackWordList if aspell is missing or prints nothing.
 func loadDictionary() (*map[string]struct{}, error) {
-	dictionary := make(map[string]struct{})
-
-	// Run the Aspell command
-	cmd := exec.Command("sh", "-c", "aspell -d en_US dump master | grep -v \"'\" | grep -v [A-Z]")
-	output, err := cmd.Output()
+	output, err := exec.Command("aspell", "-d", "en_US", "dump", "master").Output()
 	if err == nil && len(output) > 0 {
-		// Use Aspell output to load the dictionary
-		scanner := bufio.NewScanner(strings.NewReader(string(output)))
-		for scanner.Scan() {
-			word := strings.ToLower(strings.TrimSpace(scanner.Text()))
-			if isAlpha(word) {
-				dictionary[word] = struct{}{}
-			}
+		dictionary, err := parseWords(bytes.NewReader(output))
+		if err != nil {
+			return nil, fmt.Errorf("reading aspell output: %w", err)
 		}
-		if scanErr := scanner.Err(); scanErr != nil {
-			return nil, fmt.Errorf("scanning Aspell output: %w", scanErr)
-		}
-		return &dictionary, nil
+		return dictionary, nil
 	}
+	return loadWordFile(fallbackWordList)
+}
 
-	// Fall back to /usr/share/dict/words if Aspell command fails or produces no output
-	file, err := os.Open("/usr/share/dict/words")
+func loadWordFile(path string) (*map[string]struct{}, error) {
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("loading dictionary: %w", err)
 	}
 	defer file.Close()
 
-	scanner := bufio.NewScanner(file)
+	dictionary, err := parseWords(file)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", path, err)
+	}
+	return dictionary, nil
+}
+
+// parseWords reads one word per line. It keeps only words made entirely of
+// the lowercase letters a to z, which drops proper nouns, abbreviations,
+// possessives and accented words. The letters in play are always a to z, so
+// none of those could be played anyway.
+func parseWords(r io.Reader) (*map[string]struct{}, error) {
+	dictionary := make(map[string]struct{})
+	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
-		word := strings.ToLower(strings.TrimSpace(scanner.Text()))
-		if isAlpha(word) {
+		word := strings.TrimSpace(scanner.Text())
+		if isLowerASCII(word) {
 			dictionary[word] = struct{}{}
 		}
 	}
-
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scanning dict file: %w", err)
+		return nil, fmt.Errorf("scanning words: %w", err)
 	}
 	return &dictionary, nil
 }
@@ -473,9 +481,12 @@ func (m *model) isValidWord(word string) bool {
 	return exists
 }
 
-func isAlpha(word string) bool {
+func isLowerASCII(word string) bool {
+	if word == "" {
+		return false
+	}
 	for _, r := range word {
-		if !unicode.IsLetter(r) {
+		if r < 'a' || r > 'z' {
 			return false
 		}
 	}
