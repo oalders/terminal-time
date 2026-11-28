@@ -387,7 +387,7 @@ func checkToast(t *testing.T, m *Model, wantHead string, wantNotes ...string) {
 
 func TestQuitFromAnyPage(t *testing.T) {
 	t.Parallel()
-	for _, p := range []page{splashPage, mainPage, helpPage, confirmationPage} {
+	for _, p := range []page{splashPage, mainPage, helpPage, confirmationPage, summaryPage} {
 		for _, key := range []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ} {
 			m := newTestModel(t, "tablexyzio")
 			m.page = p
@@ -612,9 +612,77 @@ func TestNewGameConfirmation(t *testing.T) {
 
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
 	m.Update(keyPress("y"))
+	if m.page != summaryPage || len(m.game.Found()) != 1 {
+		t.Fatal("confirming should sum up the round before starting another")
+	}
+	m.Update(keyPress("x"))
 	if m.page != mainPage || len(m.game.Found()) != 0 || m.last != nil ||
 		!strings.HasPrefix(sidebarText(m), "Words 0 / ") {
-		t.Error("confirming should start a fresh round")
+		t.Error("leaving the summary should start a fresh round")
+	}
+}
+
+// endRound confirms a new game, which shows the summary of this one.
+func endRound(m *Model) string {
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+	m.Update(keyPress("y"))
+	return m.View()
+}
+
+func TestSummaryShowsScoreRankAndMissedWords(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table", "tablet", "bloat", "obit")
+	typeWord(m, "bloat")
+	m.Update(keyPress("enter"))
+
+	view := endRound(m)
+	for _, want := range []string{
+		"Round over",
+		fmt.Sprintf("Score %d / %d · Rank %s", m.game.Score(), m.game.MaxScore(), m.game.Rank().Name),
+		"Words 1 / 4",
+		"Missed 3",
+		"6 letters · 1", "tablet",
+		"5 letters · 1", "table",
+		"4 letters · 1", "obit",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("summary should contain %q, got\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "bloat") {
+		t.Error("summary should not list a word that was found as missed")
+	}
+}
+
+func TestSummaryWhenEveryWordIsFound(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	if view := endRound(m); !strings.Contains(view, "You found every word!") || strings.Contains(view, "Missed") {
+		t.Errorf("summary =\n%s\nwant it to say every word was found", view)
+	}
+}
+
+func TestSummaryOfManyMissedWordsFits(t *testing.T) {
+	t.Parallel()
+	// 64 four-letter and 64 five-letter words over the round's letters.
+	const rest = "blexyzio"
+	words := make([]string, 0, 2*len(rest)*len(rest))
+	for _, a := range rest {
+		for _, b := range rest {
+			words = append(words, fmt.Sprintf("ta%c%c", a, b), fmt.Sprintf("tab%c%c", a, b))
+		}
+	}
+	m := newTestModel(t, "tablexyzio", words...)
+	m.page = summaryPage
+	for _, size := range [][2]int{{minWidth, minHeight}, {80, 24}, {250, 80}} {
+		resize(m, size[0], size[1])
+		checkFits(t, m, "summary of many missed words")
+		// Only the biggest window has room for them all.
+		if got, want := moreLine.MatchString(m.View()), size[1] < 80; got != want {
+			t.Errorf("at %dx%d, counting the missed words that don't fit = %v, want %v", size[0], size[1], got, want)
+		}
 	}
 }
 
@@ -750,7 +818,7 @@ func TestViewFitsTheWindow(t *testing.T) {
 		if !ringShown(m) {
 			t.Errorf("at %dx%d the main page should show the ring of letter tiles", size[0], size[1])
 		}
-		// The longest previous-word line, a long input and an answer file
+		// The longest toast, a long input and an answer file
 		// error all at once.
 		typeWord(m, "tab")
 		m.Update(keyPress("enter"))
@@ -766,6 +834,8 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m.Update(keyPress("x"))
 		m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
 		checkFits(t, m, "confirmation page")
+		m.Update(keyPress("y"))
+		checkFits(t, m, "summary page")
 	}
 }
 
