@@ -3,6 +3,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/table"
@@ -163,7 +164,8 @@ func (m *Model) updateMain(key tea.KeyMsg) {
 	case "ctrl+h":
 		m.page = helpPage
 	default:
-		if s := key.String(); len(s) == 1 && m.game.HasLetter(rune(s[0])) {
+		// Letters are lowercase, so caps lock or shift still types them.
+		if s := strings.ToLower(key.String()); len(s) == 1 && m.game.HasLetter(rune(s[0])) {
 			m.input += s
 		}
 	}

@@ -117,6 +117,24 @@ func TestTypingAndSubmitting(t *testing.T) {
 	}
 }
 
+func TestCapitalLettersAreAccepted(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio", "table")
+
+	typeWord(m, "TaBlE")
+	if m.input != "table" {
+		t.Fatalf("input = %q, want capitals typed as lowercase", m.input)
+	}
+	typeWord(m, "Q") // not one of the letters in either case
+	if m.input != "table" {
+		t.Errorf("input = %q, a capital that isn't in play should be dropped", m.input)
+	}
+	m.Update(keyPress("enter"))
+	if m.game.Points("table") != 7 {
+		t.Error("a word typed in capitals should score")
+	}
+}
+
 func TestViewWithNoAnswers(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio")
