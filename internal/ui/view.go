@@ -44,7 +44,7 @@ Press:
 	minHeight   = 40
 	width       = 78
 
-	inputWidth        = 15
+	inputWidth        = maxInputLength + 1
 	progressBarMargin = 4
 	scoreColumnWidth  = 5
 	wordColumnWidth   = 20

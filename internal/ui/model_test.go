@@ -353,3 +353,21 @@ func TestAnswerFileRecoversAndOverwrites(t *testing.T) {
 		t.Errorf("answer file = %v, want only this round's [joke]", got)
 	}
 }
+
+func TestInputLengthIsCapped(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "tablexyzio")
+	typeWord(m, strings.Repeat("a", maxInputLength+5))
+	if len(m.input) != maxInputLength {
+		t.Fatalf("input length = %d, want it capped at %d", len(m.input), maxInputLength)
+	}
+	// Deleting a letter at the cap makes room for one more.
+	m.Update(keyPress("backspace"))
+	typeWord(m, "bb")
+	if want := strings.Repeat("a", maxInputLength-1) + "b"; m.input != want {
+		t.Errorf("input = %q, want %q", m.input, want)
+	}
+	if strings.Contains(inputStyle.Render(m.input), "\n") {
+		t.Error("a word at the cap should fit the input box on one line")
+	}
+}
