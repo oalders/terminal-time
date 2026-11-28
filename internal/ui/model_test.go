@@ -987,11 +987,14 @@ func TestPangramIsCelebrated(t *testing.T) {
 		t.Errorf("sidebar =\n%s\nwant only the pangram marked", got)
 	}
 
+	// Every word is found, so the round is on the top rank.
+	ranks := game.Ranks()
+	top := ranks[len(ranks)-1].Name
 	resize(m, minWidth, minHeight)
 	checkFits(t, m, "main page after a pangram")
 	if view := m.View(); !strings.Contains(view, "PANGRAM") || !strings.Contains(view, "rank up!") ||
-		!strings.Contains(header(m), m.game.Rank().Name) || !ringShown(m) {
-		t.Error("a small window should still show the pangram banner, the rank up, the rank and the letters")
+		!strings.Contains(header(m), top) || !ringShown(m) {
+		t.Errorf("a small window should still show the pangram banner, the rank up, the rank %q and the letters", top)
 	}
 
 	// A repeat scores nothing, so it isn't celebrated again.

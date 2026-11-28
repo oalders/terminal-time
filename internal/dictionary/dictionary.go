@@ -4,6 +4,7 @@ package dictionary
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,7 +35,13 @@ func (d Dictionary) Contains(word string) bool {
 // Load reads the aspell en_US master word list, falling back to
 // FallbackWordList if aspell is missing or yields no usable words.
 func Load() (Dictionary, error) {
-	output, err := exec.Command("aspell", "-d", "en_US", "dump", "master").Output()
+	return load(exec.Command("aspell", "-d", "en_US", "dump", "master"), FallbackWordList)
+}
+
+// load reads the words cmd prints, falling back to the word list at fallback
+// if cmd fails or prints no usable words. Tests pass their own cmd and path.
+func load(cmd *exec.Cmd, fallback string) (Dictionary, error) {
+	output, err := cmd.Output()
 	if err == nil {
 		d, err := Parse(bytes.NewReader(output))
 		if err != nil {
@@ -44,7 +51,7 @@ func Load() (Dictionary, error) {
 			return d, nil
 		}
 	}
-	return LoadFile(FallbackWordList)
+	return LoadFile(fallback)
 }
 
 // LoadFile reads a word list with one word per line.
@@ -65,20 +72,28 @@ func LoadFile(path string) (Dictionary, error) {
 // Parse reads one word per line. It keeps only words made entirely of the
 // lowercase letters a to z, which drops proper nouns, abbreviations,
 // possessives and accented words. The letters in play are always a to z, so
-// none of those could be played anyway.
+// none of those could be played anyway. A line too long for the read buffer
+// (bufio's default of 4 KiB) can't be a word, so it is skipped rather than
+// ending the list.
 func Parse(r io.Reader) (Dictionary, error) {
 	d := make(Dictionary)
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		word := string(bytes.TrimSpace(scanner.Bytes()))
-		if isLowerASCII(word) {
+	reader := bufio.NewReader(r)
+	for {
+		line, err := reader.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = reader.ReadSlice('\n')
+			}
+		} else if word := string(bytes.TrimSpace(line)); isLowerASCII(word) {
 			d[word] = struct{}{}
 		}
+		if errors.Is(err, io.EOF) {
+			return d, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading words: %w", err)
+		}
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scanning words: %w", err)
-	}
-	return d, nil
 }
 
 func isLowerASCII(word string) bool {
