@@ -895,8 +895,11 @@ func TestHiveOrder(t *testing.T) {
 		seen = append(seen, row...)
 	}
 	slices.Sort(seen)
+	if len(seen) != game.LetterCount {
+		t.Fatalf("hiveRows = %v, want each of the %d letters once", hiveRows, game.LetterCount)
+	}
 	for i, k := range seen {
-		if i != k || len(seen) != game.LetterCount {
+		if i != k {
 			t.Fatalf("hiveRows = %v, want each of the %d letters once", hiveRows, game.LetterCount)
 		}
 	}
@@ -917,7 +920,7 @@ func TestHiveOrder(t *testing.T) {
 	}
 	// Only the centre's big tile has a thick border, so it stands out even
 	// without colour, and while the tiles flash.
-	for _, f := range []flash{noFlash, wordFlash} {
+	for _, f := range []flash{noFlash, wordFlash, pangramFlash} {
 		m.flash = f
 		lines := strings.Split(m.hive(true), "\n")
 		if !strings.Contains(lines[4], "│ L │ ┃ X ┃ │ E │") || strings.Count(m.hive(true), "┃") != 2 {
@@ -935,11 +938,18 @@ func TestHiveIsTight(t *testing.T) {
 			t.Errorf("hive(%v) is %d cells wide, want %d", big, got, want)
 		}
 	}
+	// The rows of three sit half a tile in from the bottom row, like a
+	// honeycomb.
+	lines := strings.Split(m.hive(false), "\n")
+	if strings.Index(lines[0], "T")-strings.Index(lines[2], "Y") != 2 {
+		t.Errorf("the small hive should stagger its rows, got\n%s", m.hive(false))
+	}
 }
 
 func TestInputIsBelowTheHive(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "xtableyzio", "table")
+	bottomRow := regexp.MustCompile(`Y\W+Z\W+I\W+O`)
 	for _, size := range [][2]int{{defaultWidth, defaultHeight}, {60, 30}, {minWidth, minHeight}} {
 		resize(m, size[0], size[1])
 		lines := strings.Split(m.View(), "\n")
@@ -948,7 +958,7 @@ func TestInputIsBelowTheHive(t *testing.T) {
 			if strings.Contains(l, "type a word") {
 				input = i
 			}
-			if strings.Contains(l, "Y") && strings.Contains(l, "O") && bottom < 0 {
+			if bottomRow.MatchString(l) && bottom < 0 {
 				bottom = i
 			}
 		}
