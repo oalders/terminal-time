@@ -33,7 +33,7 @@ Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` buil
 
 `dev/bin/check-go-mod.sh` fails if `go mod tidy` would change `go.mod` or `go.sum`. Run `go mod tidy` after you change imports.
 
-CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, with tests under `-race`. Its golangci-lint version is set by the action's `version:` there, separately from your local install. Pin each action to a full commit SHA with its tag in a trailing comment (`uses: owner/repo@<sha> # vX.Y.Z`), including when you bump it.
+CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, with tests under `-race`, plus `govulncheck`. golangci-lint must be built with a Go at least as new as the `go` line in go.mod, so bump them together. Its golangci-lint version is set by the action's `version:` there, separately from your local install. Pin each action to a full commit SHA with its tag in a trailing comment (`uses: owner/repo@<sha> # vX.Y.Z`), including when you bump it.
 
 ## Architecture
 
