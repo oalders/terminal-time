@@ -16,13 +16,15 @@ import (
 
 func TestParse(t *testing.T) {
 	t.Parallel()
-	input := "table\nParis\nNASA\ndon't\ncafé\n  babble  \n\nx2\n"
+	input := "table\nParis\nNASA\ndon't\ncafé\n  babble  \n\nx2\nxiii\nlxiv\nmcmxcix\ncivic\nmild\n"
 
 	got, err := Parse(strings.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if words, want := slices.Sorted(maps.Keys(got)), []string{"babble", "table"}; !slices.Equal(words, want) {
+	// Roman numerals are dropped; words made of numeral letters are kept.
+	want := []string{"babble", "civic", "mild", "table"}
+	if words := slices.Sorted(maps.Keys(got)); !slices.Equal(words, want) {
 		t.Errorf("Parse kept %v, want %v", words, want)
 	}
 }

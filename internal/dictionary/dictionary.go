@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 )
 
 // FallbackWordList is read when aspell is missing or yields no usable words.
@@ -84,7 +85,7 @@ func Parse(r io.Reader) (Dictionary, error) {
 			for errors.Is(err, bufio.ErrBufferFull) {
 				_, err = reader.ReadSlice('\n')
 			}
-		} else if word := string(bytes.TrimSpace(line)); isLowerASCII(word) {
+		} else if word := string(bytes.TrimSpace(line)); isLowerASCII(word) && !romanNumeral.MatchString(word) {
 			d[word] = struct{}{}
 		}
 		if errors.Is(err, io.EOF) {
@@ -95,6 +96,11 @@ func Parse(r io.Reader) (Dictionary, error) {
 		}
 	}
 }
+
+// romanNumeral matches a well-formed Roman numeral from 1 to 3999. aspell's
+// en_US list includes numerals such as "xiii" and "lxiv", which aren't words
+// to play. No 4+ letter English word in that list is also a numeral.
+var romanNumeral = regexp.MustCompile(`^m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$`)
 
 func isLowerASCII(word string) bool {
 	if word == "" {
