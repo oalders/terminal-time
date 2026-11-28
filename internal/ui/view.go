@@ -157,6 +157,9 @@ Press:
 		m.game.Score(), m.game.MaxScore(),
 		m.progress.ViewAs(progressPercent),
 	)
+	if m.answerErr != nil {
+		scoreboard += fmt.Sprintf("\nError %v\n", m.answerErr)
+	}
 
 	return renderView(scoreboard, rightStyle.Render("\n"+m.history.View()))
 }
