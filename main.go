@@ -2,6 +2,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 
@@ -11,7 +12,10 @@ import (
 )
 
 func main() {
-	m := ui.New(dictionary.Load)
+	answerFile := flag.String("answers", "", "write each round's possible words to `file` (spoilers)")
+	flag.Parse()
+
+	m := ui.New(dictionary.Load, *answerFile)
 	_, err := tea.NewProgram(m).Run()
 	if err == nil {
 		err = m.Err()

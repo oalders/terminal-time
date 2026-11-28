@@ -18,7 +18,7 @@ import (
 // system dictionary.
 func newTestModel(t *testing.T, letters string, words ...string) *Model {
 	t.Helper()
-	m := New(nil)
+	m := New(nil, "")
 	m.dict = dictionary.New(words...)
 	m.startRound([]rune(letters))
 	return m
@@ -42,7 +42,7 @@ func typeWord(m *Model, word string) {
 
 func TestSplashWaitsForDictionary(t *testing.T) {
 	t.Parallel()
-	m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil })
+	m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil }, "")
 
 	// A key press before the dictionary loads must not start a round.
 	m.Update(keyPress("a"))
@@ -69,7 +69,7 @@ func TestSplashWaitsForDictionary(t *testing.T) {
 
 func TestDictionaryLoadErrorQuits(t *testing.T) {
 	t.Parallel()
-	m := New(nil)
+	m := New(nil, "")
 	loadErr := errors.New("no dictionary")
 
 	_, cmd := m.Update(dictionaryLoadedMsg{err: loadErr})
@@ -224,26 +224,35 @@ func TestNewGameConfirmation(t *testing.T) {
 	}
 }
 
-func TestStartRoundIgnoresWordListWriteFailure(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "does-not-exist"))
+func TestAnswerFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "answers.txt")
+	m := New(nil, path)
+	m.dict = dictionary.New("table", "babble", "bat", "zebra")
+	m.startRound([]rune("tablexyzio"))
 
-	m := newTestModel(t, "tablexyzio", "table", "babble")
-	if got := len(m.game.Answers()); got != 2 {
-		t.Errorf("got %d answers, want 2 even when words.txt can't be written", got)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the answer file: %v", err)
+	}
+	if got, want := strings.Fields(string(content)), []string{"babble", "table"}; !slices.Equal(got, want) {
+		t.Errorf("answer file = %v, want %v", got, want)
+	}
+	if strings.Contains(m.View(), "Could not write") {
+		t.Error("view should not report an error after a successful write")
 	}
 }
 
-func TestStartRoundWritesWordList(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("TMPDIR", dir)
+func TestAnswerFileWriteFailure(t *testing.T) {
+	t.Parallel()
+	m := New(nil, filepath.Join(t.TempDir(), "missing-dir", "answers.txt"))
+	m.dict = dictionary.New("table")
+	m.startRound([]rune("tablexyzio"))
 
-	newTestModel(t, "tablexyzio", "table", "babble", "bat", "zebra")
-
-	content, err := os.ReadFile(filepath.Join(dir, "words.txt"))
-	if err != nil {
-		t.Fatalf("reading words.txt from TMPDIR: %v", err)
+	if m.page != mainPage || m.game.AnswerCount() != 1 {
+		t.Fatal("the round should start even when the answer file can't be written")
 	}
-	if got, want := strings.Fields(string(content)), []string{"babble", "table"}; !slices.Equal(got, want) {
-		t.Errorf("words.txt = %v, want %v", got, want)
+	if !strings.Contains(m.View(), "Could not write the answer file") {
+		t.Error("view should report the failed write")
 	}
 }

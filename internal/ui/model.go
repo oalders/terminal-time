@@ -3,8 +3,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/table"
@@ -34,26 +32,30 @@ type dictionaryLoadedMsg struct {
 
 // Model is the Bubble Tea model for the whole program.
 type Model struct {
-	load     Loader
-	dict     dictionary.Dictionary
-	err      error
-	page     page
-	game     *game.Game
-	input    string
-	last     *game.Result
-	history  table.Model
-	progress progress.Model
-	confirm  *huh.Confirm
+	load       Loader
+	answerFile string
+	answerErr  error
+	dict       dictionary.Dictionary
+	err        error
+	page       page
+	game       *game.Game
+	input      string
+	last       *game.Result
+	history    table.Model
+	progress   progress.Model
+	confirm    *huh.Confirm
 }
 
 // New returns a Model that starts on the splash page and loads its
-// dictionary with load.
-func New(load Loader) *Model {
+// dictionary with load. If answerFile is not empty, every round writes its
+// answers there, one per line.
+func New(load Loader, answerFile string) *Model {
 	return &Model{
-		load:     load,
-		page:     splashPage,
-		history:  newHistoryTable(),
-		progress: progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-progressBarMargin)),
+		load:       load,
+		answerFile: answerFile,
+		page:       splashPage,
+		history:    newHistoryTable(),
+		progress:   progress.New(progress.WithDefaultGradient(), progress.WithWidth(width-progressBarMargin)),
 	}
 }
 
@@ -82,10 +84,13 @@ func (m *Model) startRound(letters []rune) {
 	m.history = newHistoryTable()
 	m.refreshHistory()
 
-	// The word list is debug output only. A failure to write it must not
-	// affect the game, and printing while the TUI owns the screen would
-	// corrupt it, so the error is ignored.
-	_ = writeWordList(filepath.Join(os.TempDir(), "words.txt"), m.game.Answers())
+	// A failure to write the answer file must not stop the game. Printing
+	// while the TUI owns the screen would corrupt it, so the main view shows
+	// the error instead.
+	m.answerErr = nil
+	if m.answerFile != "" {
+		m.answerErr = writeWordList(m.answerFile, m.game.Answers())
+	}
 }
 
 // Update handles a message.
