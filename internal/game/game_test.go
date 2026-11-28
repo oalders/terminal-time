@@ -173,3 +173,21 @@ func TestNoPangrams(t *testing.T) {
 		t.Errorf("table: %+v, FoundPangramCount = %d; want a plain word", r, g.FoundPangramCount())
 	}
 }
+
+func TestMissed(t *testing.T) {
+	t.Parallel()
+	g := New([]rune("tablexyzio"), dictionary.New("table", "babble", "bloat", "zebra"))
+	if want := []string{"babble", "bloat", "table"}; !slices.Equal(g.Missed(), want) {
+		t.Errorf("Missed = %v before any word, want every answer %v", g.Missed(), want)
+	}
+	g.Submit("bloat")
+	g.Submit("zebra") // not an answer, so it changes nothing
+	if want := []string{"babble", "table"}; !slices.Equal(g.Missed(), want) {
+		t.Errorf("Missed = %v, want %v", g.Missed(), want)
+	}
+	g.Submit("babble")
+	g.Submit("table")
+	if got := g.Missed(); len(got) != 0 {
+		t.Errorf("Missed = %v, want none once every answer is found", got)
+	}
+}

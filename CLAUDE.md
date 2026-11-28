@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `main.go`: parses flags and wires `ui.New(dictionary.Load, answerFile)` into a `tea.Program`.
 - `internal/dictionary`: loading and looking up the word list. No Bubble Tea imports.
 - `internal/game`: the rules and the state of one round. No Bubble Tea imports, so it is tested without a model.
-- `internal/ui`: the Bubble Tea model (`model.go`), rendering and styles (`view.go`), toasts and the tile flash (`feedback.go`), the palette (`theme.go`) and writing the answer file (`wordlist.go`).
+- `internal/ui`: the Bubble Tea model (`model.go`), rendering and styles (`view.go`), toasts and the tile flash (`feedback.go`), the end-of-round summary (`summary.go`), the palette (`theme.go`) and writing the answer file (`wordlist.go`).
 
 ## Commands
 
@@ -37,7 +37,7 @@ CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, wit
 
 ## Architecture
 
-- **Pages:** `Model.page` selects one of `splashPage`, `mainPage`, `helpPage` or `confirmationPage`. `Update` and `View` both switch on it. `ctrl+c` and `ctrl+q` quit from any page.
+- **Pages:** `Model.page` selects one of `splashPage`, `mainPage`, `helpPage`, `confirmationPage` or `summaryPage`. `Update` and `View` both switch on it. Confirming a new game (`ctrl+n`, then `y`) shows `summaryPage` for the round just ended, with `game.Missed()`; any key there starts the next round. `ctrl+c` and `ctrl+q` quit from any page.
 - **Rounds:** `startRound(letters)` replaces the `*game.Game`, clears the input, the last result, the toast and the flash. `newRound()` calls it with `game.RandomLetters`; tests call it directly with fixed letters.
 - **Dictionary:** `Init()` returns a command that calls the `Loader` passed to `ui.New` and sends the result to `Update` as a `dictionaryLoadedMsg`. `dictionary.Load` runs `aspell -d en_US dump master` directly (no shell) and falls back to `/usr/share/dict/words` if aspell fails or yields no usable words. Both go through `dictionary.Parse`, which keeps only words made of the lowercase letters a to z, so proper nouns, possessives and accented words are dropped. The splash page ignores key presses until the dictionary is set, because a round needs it. If loading fails, the program quits and `main` prints `Model.Err()` once the terminal is restored.
 - **Word rules** (`internal/game`): `CanForm` checks letter membership, not counts, on purpose, because letters can be reused within a word (the game is inspired by the NYT Spelling Bee). A word scores once; see `Submit` and `Outcome` in `game.go`.

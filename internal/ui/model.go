@@ -28,6 +28,8 @@ const (
 	mainPage
 	helpPage
 	confirmationPage
+	// summaryPage sums up a round once the player has chosen to end it.
+	summaryPage
 )
 
 // Loader returns the dictionary to play with.
@@ -139,6 +141,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateConfirmation(key)
 	case helpPage:
 		m.page = mainPage
+	case summaryPage:
+		m.newRound()
 	case splashPage:
 		// The letters can't be scored until the dictionary has loaded.
 		if m.dict != nil {
@@ -153,7 +157,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) updateConfirmation(key tea.KeyMsg) {
 	switch key.String() {
 	case "y", "Y":
-		m.newRound()
+		// Keep the round, so the summary can show what was missed.
+		m.page = summaryPage
+		m.confirm = nil
 	case "n", "N":
 		m.page = mainPage
 		m.confirm = nil

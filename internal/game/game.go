@@ -207,6 +207,17 @@ func (g *Game) MaxScore() int { return g.maxScore }
 // Answers returns every word that can be made from the letters, sorted.
 func (g *Game) Answers() []string { return slices.Clone(g.answers) }
 
+// Missed returns the answers not found yet, sorted.
+func (g *Game) Missed() []string {
+	var missed []string
+	for _, w := range g.answers {
+		if _, ok := g.found[w]; !ok {
+			missed = append(missed, w)
+		}
+	}
+	return missed
+}
+
 // FoundCount returns how many words have been scored.
 func (g *Game) FoundCount() int { return len(g.found) }
 

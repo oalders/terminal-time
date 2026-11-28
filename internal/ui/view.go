@@ -56,6 +56,9 @@ Your rank climbs as your share of the maximum score grows.`
 	tileGap        = 2
 	smallTileGap   = 1
 	maxLadderWidth = 48
+	// summaryWidth caps the summary's width, so its columns of words stay
+	// easy to read in a wide window.
+	summaryWidth = 64
 	// helpKeyGap separates the keys from their descriptions in the help text.
 	helpKeyGap = 2
 )
@@ -142,6 +145,7 @@ var (
 	loadingKeys      = []key.Binding{hint("ctrl+q", "quit")}
 	helpKeys         = []key.Binding{hint("any letter", "back to the game"), hint("ctrl+q", "quit")}
 	confirmationKeys = []key.Binding{hint("y", "new game"), hint("n", "keep playing"), hint("ctrl+q", "quit")}
+	summaryKeys      = []key.Binding{hint("any letter", "next round"), hint("ctrl+q", "quit")}
 )
 
 func newFooter() help.Model {
@@ -193,6 +197,8 @@ func (m *Model) View() string {
 		return m.place(m.singlePane(m.helpText()), helpKeys)
 	case confirmationPage:
 		return m.place(m.singlePane(m.confirm.View()), confirmationKeys)
+	case summaryPage:
+		return m.place(m.singlePane(m.summaryView()), summaryKeys)
 	case splashPage:
 		return m.splashView()
 	case mainPage:
@@ -523,10 +529,14 @@ func (m *Model) sidebar(width, height int) string {
 }
 
 // foundLines lists the found words for the sidebar in at most height lines
-// width cells wide: a count, then a group per word length, longest first,
-// each with its count and its words in alphabetical columns. Words that
-// don't fit are counted on the last line.
+// width cells wide, after their count; see groupedLines.
 func (m *Model) foundLines(width, height int) []string {
+	return m.groupedLines(m.countLines(width), m.game.Found(), width, height)
+}
+
+// countLines counts the words found, and the pangrams in a round that has
+// any, side by side if they fit in width.
+func (m *Model) countLines(width int) []string {
 	lines := []string{mutedStyle.Render("Words ") +
 		boldStyle.Render(fmt.Sprintf("%d / %d", m.game.FoundCount(), m.game.AnswerCount()))}
 	if m.game.PangramCount() > 0 {
@@ -539,11 +549,20 @@ func (m *Model) foundLines(width, height int) []string {
 			lines = append(lines, pangrams)
 		}
 	}
+	return lines
+}
+
+// groupedLines lists head, then list in a group per word length, longest
+// first, each with its count and its words in alphabetical columns, in at
+// most height lines width cells wide. Words that don't fit are counted on
+// the last line.
+func (m *Model) groupedLines(head, list []string, width, height int) []string {
+	lines := slices.Clone(head)
 	// words[i] is how many words lines[i] shows.
 	words := make([]int, len(lines))
 
 	byLength := map[int][]string{}
-	for _, w := range m.game.Found() {
+	for _, w := range list {
 		byLength[len(w)] = append(byLength[len(w)], w)
 	}
 	lengths := make([]int, 0, len(byLength))
