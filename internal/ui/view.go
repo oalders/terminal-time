@@ -302,7 +302,7 @@ func centredPane(width, height int, content string) string {
 // ellipsis, so it can't be mistaken for the whole of s.
 func clip(s string, width, n int) string {
 	lines := strings.Split(lipgloss.NewStyle().Width(width).Render(s), "\n")
-	if len(lines) <= n {
+	if len(lines) <= n || n < 1 || width < 2 {
 		return s
 	}
 	lines = lines[:n]

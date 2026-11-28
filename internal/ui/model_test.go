@@ -626,8 +626,12 @@ func TestNewGameConfirmation(t *testing.T) {
 			t.Fatalf("%q should not leave the summary", k)
 		}
 	}
-	if footer := m.View(); !strings.Contains(footer, "enter next round") {
-		t.Error("the summary's footer should say enter starts the next round")
+	// The footer is the only place that says so, even in the smallest window.
+	for _, size := range [][2]int{{defaultWidth, defaultHeight}, {minWidth, minHeight}} {
+		resize(m, size[0], size[1])
+		if !strings.Contains(m.footerView(summaryKeys), "enter next round") {
+			t.Errorf("at %dx%d the summary's footer should say enter starts the next round", size[0], size[1])
+		}
 	}
 	m.Update(keyPress("enter"))
 	if m.page != mainPage || len(m.game.Found()) != 0 || m.last != nil ||
