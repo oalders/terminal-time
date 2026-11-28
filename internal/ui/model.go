@@ -95,6 +95,7 @@ func (m *Model) startRound(letters []rune) {
 	m.game = game.New(letters, m.dict)
 	m.input = ""
 	m.last = nil
+	// Timers still running for these find nothing to do: see updateFeedback.
 	m.toast = nil
 	m.flash = noFlash
 	m.confirm = nil
@@ -205,7 +206,9 @@ func (m *Model) updateMain(key tea.KeyMsg) tea.Cmd {
 }
 
 // typeLetters adds the letters in play to the input, from one key press or
-// a paste. A letter that isn't in play is dropped, with a nudge.
+// a paste. An ASCII letter that isn't in play is dropped with a nudge, for
+// the last such letter in a paste; anything else, or a letter past
+// maxInputLength, is dropped silently.
 func (m *Model) typeLetters(runes []rune) tea.Cmd {
 	var nudge rune
 	for _, r := range runes {

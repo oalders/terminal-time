@@ -197,8 +197,11 @@ func TestToastFadesThenGoes(t *testing.T) {
 	typeWord(m, "tablet")
 	m.Update(keyPress("enter"))
 
-	// The first toast's timer must not fade or clear the second toast.
-	m.Update(toastFadeMsg{first})
+	// The first toast's timer must not fade or clear the second toast, nor
+	// start another timer.
+	if _, cmd := m.Update(toastFadeMsg{first}); cmd != nil {
+		t.Error("a stale fade should start no timer")
+	}
 	m.Update(toastClearMsg{first})
 	if m.toast == nil || m.toast.faded {
 		t.Fatal("a stale timer should leave the newer toast alone")
@@ -250,11 +253,41 @@ func TestTilesFlashWhenAWordScores(t *testing.T) {
 	}
 }
 
+func TestPangramFlashesLonger(t *testing.T) {
+	t.Parallel()
+	if flashDuration(pangramFlash) <= flashDuration(wordFlash) {
+		t.Errorf("pangram flash = %v, word flash = %v; want the pangram's longer",
+			flashDuration(pangramFlash), flashDuration(wordFlash))
+	}
+}
+
+// TestLongToastFits checks a toast as long as the input allows, with notes
+// below it, in the smallest window.
+func TestLongToastFits(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("nightmares", maxInputLength/len("nightmares"))
+	m := newTestModel(t, "nightmares", "nightmares")
+	resize(m, minWidth, minHeight)
+
+	typeWord(m, long)
+	m.Update(keyPress("enter"))
+	checkFits(t, m, "a long rejected word")
+	if v := m.toastView(20); lipgloss.Height(v) != 2 || lipgloss.Width(v) > 20 {
+		t.Errorf("toast =\n%s\nwant two lines at most 20 wide", v)
+	}
+	typeWord(m, "nightmares")
+	m.Update(keyPress("enter"))
+	checkFits(t, m, "a pangram with its notes")
+}
+
 func TestNewRoundClearsFeedback(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "tablexyzio", "table")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
+	if m.toast == nil || m.flash != wordFlash {
+		t.Fatal("a scored word should show a toast and flash the tiles")
+	}
 
 	m.startRound([]rune("tablexyzio"))
 	if m.toast != nil || m.flash != noFlash {

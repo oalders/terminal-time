@@ -63,11 +63,16 @@ func (m *Model) showToast(t toast) tea.Cmd {
 func (m *Model) startFlash(f flash) tea.Cmd {
 	m.flashGen++
 	m.flash = f
-	gen, d := m.flashGen, flashFor
+	gen := m.flashGen
+	return tea.Tick(flashDuration(f), func(time.Time) tea.Msg { return flashDoneMsg{gen} })
+}
+
+// flashDuration is how long the tiles stay lit after f starts.
+func flashDuration(f flash) time.Duration {
 	if f == pangramFlash {
-		d = pangramFlashFor
+		return pangramFlashFor
 	}
-	return tea.Tick(d, func(time.Time) tea.Msg { return flashDoneMsg{gen} })
+	return flashFor
 }
 
 // updateFeedback handles the timers' messages. Its second result is false for any
@@ -122,8 +127,8 @@ func nudgeToast(letter rune) toast {
 
 // toastView renders the toast, its notes on a line below its head, muted
 // once it fades. With no toast it is two blank lines, so the board doesn't
-// jump.
-func (m *Model) toastView() string {
+// jump. Each line is cut to width, so a long word can't wrap it onto more.
+func (m *Model) toastView(width int) string {
 	if m.toast == nil {
 		return "\n"
 	}
@@ -137,7 +142,8 @@ func (m *Model) toastView() string {
 	for i, n := range m.toast.notes {
 		notes[i] = style(n.style).Render(n.text)
 	}
-	return style(m.toast.style).Render(m.toast.head) + "\n" + strings.Join(notes, " ")
+	cut := lipgloss.NewStyle().MaxWidth(width)
+	return cut.Render(style(m.toast.style).Render(m.toast.head)) + "\n" + cut.Render(strings.Join(notes, " "))
 }
 
 // tileStyle is the style for a letter tile, lit up while the tiles flash.

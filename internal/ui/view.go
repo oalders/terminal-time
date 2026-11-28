@@ -381,7 +381,7 @@ func (m *Model) header(width int) string {
 func (m *Model) board(l boardLayout, width int) string {
 	sections := []string{
 		m.ring(l.bigTiles),
-		m.toastView(),
+		m.toastView(width),
 		m.ladder(min(width, maxLadderWidth)),
 	}
 	if m.answerErr != nil {
