@@ -940,8 +940,11 @@ func TestHiveIsTight(t *testing.T) {
 	}
 	// The rows line up in columns, with no stagger.
 	lines := strings.Split(m.hive(false), "\n")
-	if col := strings.Index(lines[0], "T"); strings.Index(lines[1], "L") != col || strings.Index(lines[2], "Y") != col {
-		t.Errorf("the small hive should be an even block, got\n%s", m.hive(false))
+	for _, column := range []string{"TLY", "AXZ", "BEI"} {
+		col := strings.Index(lines[0], column[:1])
+		if strings.Index(lines[1], column[1:2]) != col || strings.Index(lines[2], column[2:]) != col {
+			t.Errorf("the small hive should be an even block, got\n%s", m.hive(false))
+		}
 	}
 }
 
