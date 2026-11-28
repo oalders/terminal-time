@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -324,7 +323,10 @@ Press any letter key to exit this screen
 		)
 	}
 
-	progressPercent := float64(float64(m.game.score) / float64(m.game.maximumScore))
+	progressPercent := 0.0
+	if m.game.maximumScore > 0 {
+		progressPercent = float64(m.game.score) / float64(m.game.maximumScore)
+	}
 	scoreboard := fmt.Sprintf(
 		`
 Letters:
@@ -422,8 +424,8 @@ func loadDictionary() (*map[string]struct{}, error) {
 				dictionary[word] = struct{}{}
 			}
 		}
-		if e := scanner.Err(); e != nil {
-			return nil, errors.Join(err, fmt.Errorf("scanning Aspell output"))
+		if scanErr := scanner.Err(); scanErr != nil {
+			return nil, fmt.Errorf("scanning Aspell output: %w", scanErr)
 		}
 		return &dictionary, nil
 	}
@@ -444,7 +446,7 @@ func loadDictionary() (*map[string]struct{}, error) {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, errors.Join(err, fmt.Errorf("scanning dict file"))
+		return nil, fmt.Errorf("scanning dict file: %w", err)
 	}
 	return &dictionary, nil
 }
@@ -503,24 +505,29 @@ func (m *model) countDictionaryMatches() {
 		lettersMap[letter] = struct{}{}
 	}
 
-	file, err := os.Create(filepath.Join(os.TempDir(), "words.txt"))
-	if err != nil {
-		fmt.Printf("Error creating file: %v", err) //nolint:forbidigo
-		return
-	}
-	defer file.Close()
-
+	var matches []string
 	for word := range *m.dictionary {
 		if canFormWord(word, lettersMap) {
+			matches = append(matches, word)
 			m.game.maximumMatches++
 			m.game.maximumScore += m.scoreWord(word)
-			_, err := file.WriteString(word + "\n")
-			if err != nil {
-				fmt.Printf("Error writing to file: %v", err) //nolint:forbidigo
-				return
-			}
 		}
 	}
+
+	// The word list is debug output only. A failure to write it must not
+	// affect the game, and printing while the TUI owns the screen would
+	// corrupt it, so the error is ignored.
+	_ = writeWordList(filepath.Join(os.TempDir(), "words.txt"), matches)
+}
+
+const wordListPerm = 0o600
+
+func writeWordList(path string, words []string) error {
+	sort.Strings(words)
+	if err := os.WriteFile(path, []byte(strings.Join(words, "\n")+"\n"), wordListPerm); err != nil {
+		return fmt.Errorf("writing word list: %w", err)
+	}
+	return nil
 }
 
 func canFormWord(word string, lettersMap map[rune]any) bool {

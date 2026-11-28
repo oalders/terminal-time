@@ -149,6 +149,14 @@ func TestSplashWaitsForDictionary(t *testing.T) {
 	if !strings.Contains(m.View(), "Press any letter key to begin") {
 		t.Error("splash page should prompt for a key once the dictionary has loaded")
 	}
+
+	m.Update(keyPress("a"))
+	if m.page != mainPage {
+		t.Fatalf("page = %q, want %q after a key press", m.page, mainPage)
+	}
+	if len(m.game.letters) != letterGroupSize {
+		t.Errorf("got %d letters, want %d", len(m.game.letters), letterGroupSize)
+	}
 }
 
 func TestDictionaryLoadErrorQuits(t *testing.T) {
@@ -189,8 +197,19 @@ func TestTypingAndSubmitting(t *testing.T) {
 
 	typeWord(m, "tab")
 	m.Update(keyPress("enter"))
-	if m.input != "tab" {
+	if m.input != "tab" || len(m.game.words) != 1 {
 		t.Errorf("a word shorter than %d letters should not be submitted", minWordSize)
+	}
+}
+
+func TestCountDictionaryMatchesIgnoresWriteFailure(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "does-not-exist"))
+
+	m := newTestModel(t, "tablexyzio", "table", "babble")
+	m.countDictionaryMatches()
+
+	if m.game.maximumMatches != 2 {
+		t.Errorf("maximumMatches = %d, want 2 even when words.txt can't be written", m.game.maximumMatches)
 	}
 }
 
