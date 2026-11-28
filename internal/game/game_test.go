@@ -80,8 +80,16 @@ func TestShuffleKeepsLetters(t *testing.T) {
 
 func TestScore(t *testing.T) {
 	t.Parallel()
-	if got := Score("quiz"); got != 10+1+1+10 {
-		t.Errorf("Score(quiz) = %d, want 22", got)
+	for word, want := range map[string]int{
+		"area":       4,  // the lowest a playable word can score: four 1-point letters
+		"quiz":       22, // 10 + 1 + 1 + 10
+		"jazz":       29, // 8 + 1 + 10 + 10
+		"nightmares": 16, // longer words add every letter
+		"aaaa":       4,  // a reused letter counts each time
+	} {
+		if got := Score(word); got != want {
+			t.Errorf("Score(%q) = %d, want %d", word, got, want)
+		}
 	}
 }
 
