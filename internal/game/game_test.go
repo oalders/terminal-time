@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oalders/terminal-time/internal/dictionary"
 )
@@ -239,11 +240,89 @@ func TestShuffleKeepsCentre(t *testing.T) {
 	}
 }
 
+func TestDealMakesAPangram(t *testing.T) {
+	t.Parallel()
+	// Only nightmare has nine different letters: blackjacks has eight,
+	// committee six and abcdefghij ten.
+	dict := dictionary.New("nightmare", "blackjacks", "committee", "table", "abcdefghij")
+	dealt := make(map[string]bool)
+	for range 200 {
+		letters := Deal(dict, LetterCount)
+		g := New(letters, dict)
+		if len(letters) != LetterCount || g.pangrams != 1 {
+			t.Fatalf("Deal() = %q with %d pangrams, want %d letters and 1 pangram",
+				string(letters), g.pangrams, LetterCount)
+		}
+		if strings.ContainsRune(rareLetters, letters[0]) {
+			t.Fatalf("centre letter of %q is rare", string(letters))
+		}
+		sorted := slices.Clone(letters)
+		slices.Sort(sorted)
+		dealt[string(sorted)] = true
+	}
+	if len(dealt) != 1 || !dealt["aeghimnrt"] {
+		t.Errorf("dealt %v, want only the letters of nightmare", dealt)
+	}
+}
+
+func TestDealPicksAmongPangrams(t *testing.T) {
+	t.Parallel()
+	dict := dictionary.New("nightmare", "copyright", "dangerous")
+	dealt := make(map[string]bool)
+	for range 200 {
+		letters := Deal(dict, LetterCount)
+		slices.Sort(letters)
+		dealt[string(letters)] = true
+	}
+	if len(dealt) != 3 {
+		t.Errorf("dealt %v, want the letters of each word in turn", dealt)
+	}
+}
+
+func TestDealWithoutAPangram(t *testing.T) {
+	t.Parallel()
+	letters := Deal(dictionary.New("table"), LetterCount)
+	if len(letters) != LetterCount {
+		t.Errorf("Deal() = %q, want %d random letters when no word has that many", string(letters), LetterCount)
+	}
+}
+
 func TestRandomCentreIsNotRare(t *testing.T) {
 	t.Parallel()
 	for range 500 {
 		if letters := RandomLetters(LetterCount); strings.ContainsRune(rareLetters, letters[0]) {
 			t.Fatalf("centre letter of %q is rare", string(letters))
 		}
+	}
+}
+
+func TestDealDailyDependsOnlyOnTheDate(t *testing.T) {
+	t.Parallel()
+	dict := dictionary.New("nightmare", "copyright", "dangerous", "playround", "mare", "sand")
+	morning := time.Date(2026, time.November, 28, 6, 0, 0, 0, time.UTC)
+	want := string(DealDaily(dict, LetterCount, morning))
+	if New([]rune(want), dict).pangrams == 0 || strings.ContainsRune(rareLetters, rune(want[0])) {
+		t.Fatalf("DealDaily() = %q, want a pangram and a centre letter that isn't rare", want)
+	}
+	// The same day gives the same letters in the same order, whatever the
+	// time and however often it is asked.
+	for hour := range 24 {
+		at := time.Date(2026, time.November, 28, hour, 30, 0, 0, time.UTC)
+		if got := string(DealDaily(dict, LetterCount, at)); got != want {
+			t.Fatalf("DealDaily() at %d:30 = %q, want %q as in the morning", hour, got, want)
+		}
+	}
+	// Other days differ: over a month, more than one deal comes up.
+	dealt := map[string]bool{}
+	for day := range 30 {
+		dealt[string(DealDaily(dict, LetterCount, morning.AddDate(0, 0, day)))] = true
+	}
+	if len(dealt) < 2 {
+		t.Errorf("a month of daily deals were all %v, want them to vary", dealt)
+	}
+	// Without a word to deal from, the day still decides the letters.
+	none := dictionary.New("table")
+	if a, b := DealDaily(none, LetterCount, morning), DealDaily(none, LetterCount, morning); string(a) != string(b) {
+		t.Errorf("DealDaily() without a pangram = %q then %q, want the same", string(a), string(b))
 	}
 }

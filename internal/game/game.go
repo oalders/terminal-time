@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/oalders/terminal-time/internal/dictionary"
 )
@@ -28,6 +29,12 @@ const (
 	// rareLetters start few words, so RandomLetters doesn't make one of
 	// them the centre letter.
 	rareLetters = "jqxz"
+	// dealTries is how many sets of letters Deal picks the smallest round
+	// from. Each costs a pass over the dictionary.
+	dealTries = 8
+	// dailyStream is the second half of the seed of a daily deal. Changing it
+	// changes every day's letters.
+	dailyStream = 9
 )
 
 // letterWeights holds Scrabble-style letter values used for scoring.
@@ -271,7 +278,9 @@ func Score(word string) int {
 // consonants, with q only when u is also dealt. The first is the centre
 // letter. From 3 letters up it is never one of rareLetters, so its bonus is
 // within reach.
-func RandomLetters(size int) []rune {
+func RandomLetters(size int) []rune { return randomLetters(size, global{}) }
+
+func randomLetters(size int, src source) []rune {
 	vowels := []rune("aeiou")
 	consonants := []rune("bcdfghjklmnpqrstvwxyz")
 	numVowels := size / lettersPerVowel
@@ -279,14 +288,14 @@ func RandomLetters(size int) []rune {
 	letters := make([]rune, 0, size)
 	used := make(map[rune]bool)
 	for len(letters) < numVowels {
-		letter := vowels[rand.IntN(len(vowels))] //nolint:gosec // Not security sensitive.
+		letter := vowels[src.IntN(len(vowels))]
 		if !used[letter] {
 			letters = append(letters, letter)
 			used[letter] = true
 		}
 	}
 	for len(letters) < size {
-		letter := consonants[rand.IntN(len(consonants))] //nolint:gosec // Not security sensitive.
+		letter := consonants[src.IntN(len(consonants))]
 		if letter == 'q' && !used['u'] {
 			continue
 		}
@@ -295,11 +304,85 @@ func RandomLetters(size int) []rune {
 			used[letter] = true
 		}
 	}
-	rand.Shuffle(len(letters), func(i, j int) {
-		letters[i], letters[j] = letters[j], letters[i]
-	})
 	// From 3 letters up, at least one is a vowel, and no vowel is rare, so
 	// there is a letter that isn't rare to put first.
+	return centreFirst(letters, src)
+}
+
+// Deal deals size distinct letters that are sure to make a pangram: the
+// letters of a word in dict that has exactly size different ones, picked at
+// random. The first is the centre letter, and it isn't one of rareLetters
+// unless they all are. Without such a word, Deal falls back to
+// RandomLetters, and the round has no pangram.
+//
+// Letters that make a pangram are common ones, which make far more words
+// than random letters do: hundreds, often over a thousand. A rank is a
+// share of them all, so Deal tries the letters of dealTries words and keeps
+// the ones with the fewest answers.
+func Deal(dict dictionary.Dictionary, size int) []rune { return deal(dict, size, global{}) }
+
+// DealDaily deals as Deal does, but the letters depend only on the date of
+// day, in its own time zone, and on dict: everyone with the same word list
+// gets the same letters, in the same order, all day.
+func DealDaily(dict dictionary.Dictionary, size int, day time.Time) []rune {
+	year, month, date := day.Date()
+	seed := uint64(year*10000 + int(month)*100 + date)                //nolint:gosec // yyyymmdd, never negative.
+	return deal(dict, size, rand.New(rand.NewPCG(seed, dailyStream))) //nolint:gosec // Not security sensitive.
+}
+
+// source is the random numbers a deal draws on.
+type source interface {
+	IntN(n int) int
+	Shuffle(n int, swap func(i, j int))
+}
+
+// global is the source that is seeded differently on every run.
+type global struct{}
+
+func (global) IntN(n int) int { return rand.IntN(n) } //nolint:gosec // Not security sensitive.
+
+func (global) Shuffle(n int, swap func(i, j int)) { rand.Shuffle(n, swap) } //nolint:gosec // Not security sensitive.
+
+func deal(dict dictionary.Dictionary, size int, src source) []rune {
+	var words []string
+	for word := range dict {
+		if len(distinctLetters(word)) == size {
+			words = append(words, word)
+		}
+	}
+	if len(words) == 0 {
+		return randomLetters(size, src)
+	}
+	// A map has no order, and a seeded source must pick the same words.
+	slices.Sort(words)
+	var letters []rune
+	fewest := 0
+	for range dealTries {
+		tried := distinctLetters(words[src.IntN(len(words))])
+		if n := len(New(tried, dict).answers); letters == nil || n < fewest {
+			letters, fewest = tried, n
+		}
+	}
+	return centreFirst(letters, src)
+}
+
+// distinctLetters returns the different letters of word, in order.
+func distinctLetters(word string) []rune {
+	var letters []rune
+	for _, r := range word {
+		if !slices.Contains(letters, r) {
+			letters = append(letters, r)
+		}
+	}
+	return letters
+}
+
+// centreFirst shuffles letters and then puts one that isn't rare first, if
+// there is one, to be the centre letter.
+func centreFirst(letters []rune, src source) []rune {
+	src.Shuffle(len(letters), func(i, j int) {
+		letters[i], letters[j] = letters[j], letters[i]
+	})
 	for i, r := range letters {
 		if !strings.ContainsRune(rareLetters, r) {
 			letters[0], letters[i] = letters[i], letters[0]

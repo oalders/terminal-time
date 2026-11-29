@@ -86,13 +86,18 @@ var (
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(subtle).
 			Padding(0, 1)
-	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(headerFg).Background(headerBg).Padding(0, 1)
-	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(accent)
-	mutedStyle  = lipgloss.NewStyle().Foreground(muted)
-	boldStyle   = lipgloss.NewStyle().Bold(true)
-	goodStyle   = lipgloss.NewStyle().Bold(true).Foreground(good)
-	badStyle    = lipgloss.NewStyle().Bold(true).Foreground(bad)
-	reasonStyle = lipgloss.NewStyle().Italic(true).Foreground(warn)
+	headerStyle = lipgloss.NewStyle().Padding(0, 1)
+	// The parts of the header and of the intro's score line.
+	playerStyle  = lipgloss.NewStyle().Bold(true).Foreground(neonCoral)
+	rankStyle    = lipgloss.NewStyle().Bold(true).Foreground(neonCyan)
+	hiScoreStyle = lipgloss.NewStyle().Bold(true).Foreground(neonYellow)
+	digitStyle   = lipgloss.NewStyle().Bold(true).Foreground(flashFg)
+	titleStyle   = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	mutedStyle   = lipgloss.NewStyle().Foreground(muted)
+	boldStyle    = lipgloss.NewStyle().Bold(true)
+	goodStyle    = lipgloss.NewStyle().Bold(true).Foreground(good)
+	badStyle     = lipgloss.NewStyle().Bold(true).Foreground(bad)
+	reasonStyle  = lipgloss.NewStyle().Italic(true).Foreground(warn)
 	// pangramStyle marks the pangram banner; pangramWordStyle a pangram in
 	// the sidebar.
 	pangramStyle     = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn).Padding(0, 1)
@@ -102,7 +107,6 @@ var (
 	rankUpStyle      = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	errorStyle       = lipgloss.NewStyle().Foreground(bad)
 	cursorStyle      = lipgloss.NewStyle().Foreground(accent)
-	filledStyle      = lipgloss.NewStyle().Foreground(accent)
 	emptyStyle       = lipgloss.NewStyle().Foreground(subtle)
 	smallTileStyle   = lipgloss.NewStyle().Padding(0, 1).Bold(true).Foreground(tileFg).Background(tileBg)
 	bigTileStyle     = smallTileStyle.UnsetBackground().Border(lipgloss.RoundedBorder()).BorderForeground(accent)
@@ -128,6 +132,19 @@ var reactions = map[game.Outcome]string{
 // pangramBanner celebrates a pangram below its toast.
 var pangramBanner = fmt.Sprintf("★ PANGRAM! +%d bonus ★", game.PangramBonus)
 
+// hiScoreNote says, below a word's toast and in the summary, that the round
+// has beaten the high score.
+const (
+	hiScoreNote = "NEW HI-SCORE!"
+	dailyTitle  = "DAILY PUZZLE"
+	careerTitle = "All time:"
+	timeLabel   = "TIME"
+	timeUpNote  = "TIME UP!"
+	// lastSeconds is how many seconds from the end the clock turns red.
+	lastSeconds      = 10
+	secondsPerMinute = 60
+)
+
 // centreNote notes a word's centre letter bonus below its toast.
 var centreNote = fmt.Sprintf("centre letter +%d", game.CentreBonus)
 
@@ -149,6 +166,7 @@ var (
 		hint(keyEnter, "submit"),
 		hint("ctrl+s", "shuffle"),
 		hint("ctrl+n", "new"),
+		hint("ctrl+t", "hints"),
 		hint("ctrl+h", "help"),
 		hint("ctrl+q", "quit"),
 	}
@@ -156,7 +174,9 @@ var (
 	loadingKeys      = []key.Binding{hint("ctrl+q", "quit")}
 	helpKeys         = []key.Binding{hint("any key", "back to the game"), hint("ctrl+q", "quit")}
 	confirmationKeys = []key.Binding{hint("y", "new game"), hint("n", "keep playing"), hint("ctrl+q", "quit")}
+	quitKeys         = []key.Binding{hint("any key", "exit")}
 	summaryKeys      = []key.Binding{hint(keyEnter, "next round"), hint("ctrl+q", "quit")}
+	initialsKeys     = []key.Binding{hint("a-z", "initials"), hint(keyEnter, "save"), hint("ctrl+q", "quit")}
 )
 
 func newFooter() help.Model {
@@ -204,12 +224,20 @@ func (m *Model) View() string {
 	}
 
 	switch m.page {
+	case hintPage:
+		return m.place(m.singlePane(m.hintsView()), helpKeys)
 	case helpPage:
 		return m.place(m.singlePane(m.helpText()), helpKeys)
 	case confirmationPage:
 		return m.place(m.singlePane(m.confirm.View()), confirmationKeys)
 	case summaryPage:
-		return m.place(m.singlePane(m.summaryView()), summaryKeys)
+		keys := summaryKeys
+		if m.entering {
+			keys = initialsKeys
+		}
+		return m.place(m.singlePane(m.summaryView()), keys)
+	case quitPage:
+		return m.outroView()
 	case splashPage:
 		return m.splashView()
 	case mainPage:
@@ -223,6 +251,7 @@ var keyList = [][2]string{
 	{keyBackspace, "delete a letter"},
 	{"ctrl+s", "shuffle the letters"},
 	{"ctrl+n", "start a new game"},
+	{"ctrl+t", "count the words left"},
 	{"ctrl+h", "show this help"},
 	{"ctrl+q", "quit"},
 }
@@ -237,22 +266,38 @@ func (m *Model) helpText() string {
 	for i, k := range keyList {
 		lines[i] = keyStyle.Render(k[0]) + k[1]
 	}
-	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength, game.CentreBonus,
-		game.LetterCount, game.PangramBonus) +
-		"\n\n" + block(strings.Join(lines, "\n"))
+	return rulesText() + "\n\n" + block(strings.Join(lines, "\n"))
 }
 
+// rulesText is the rules of the game.
+func rulesText() string {
+	return fmt.Sprintf(helpTemplate, game.LetterCount, game.MinWordLength, game.CentreBonus,
+		game.LetterCount, game.PangramBonus)
+}
+
+// splashView renders the intro above as much of the help as fits: all of
+// it, only the rules, or none. The intro alone fits a window of the minimum
+// height. A window too narrow for the banner gets a plain title instead.
+// The prompt comes last and is always shown.
 func (m *Model) splashView() string {
-	postfix, keys := "Press any key to begin your game", splashKeys
+	keys := splashKeys
 	if m.dict == nil {
-		postfix, keys = "Loading dictionary...", loadingKeys
+		keys = loadingKeys
 	}
-	body := m.helpText() + "\n\n" + titleStyle.Render(postfix)
-	content := block(titleStyle.Render(splashTemplate)) + "\n\n" + body
-	// Drop the banner when the window is too small for it.
+	prompt := m.splashPrompt()
 	f := m.frame()
-	if lipgloss.Height(centre(innerWidth(f.width), content)) > f.paneHeight()-paneBorder {
-		content = titleStyle.Render(title) + "\n\n" + body
+	width := innerWidth(f.width)
+	intro := titleStyle.Render(title)
+	if width >= bannerWidth {
+		intro = m.introView(width)
+	}
+	content := intro + "\n\n" + prompt
+	for _, help := range []string{m.helpText(), rulesText()} {
+		with := intro + "\n\n" + help + "\n\n" + prompt
+		if lipgloss.Height(centre(width, with)) <= f.paneHeight()-paneBorder {
+			content = intro + "\n\n" + m.attract(help) + "\n\n" + prompt
+			break
+		}
 	}
 	return m.place(m.singlePane(content), keys)
 }
@@ -392,22 +437,44 @@ func (m *Model) mainView() string {
 	return m.place(lipgloss.JoinVertical(lipgloss.Left, m.header(f.width), page), mainKeys)
 }
 
-// header is a bar with the title, the rank and the score. The title goes
-// first when the bar is too narrow for all three.
+// header is the line across the top of an arcade screen: the score out of
+// the maximum, the rank and the high score. The score counts up to the
+// game's after a word scores (see stepFx), and the high score keeps up with
+// it once the round passes the record. The high score loses its full label,
+// then goes, when the line is too narrow for all three.
 func (m *Model) header(width int) string {
 	inner := width - headerStyle.GetHorizontalFrameSize()
-	rank := m.game.Rank().Name
-	score := fmt.Sprintf("Score %d / %d", m.game.Score(), m.game.MaxScore())
-	left, minGap := title, 1
-	if lipgloss.Width(left)+lipgloss.Width(rank)+lipgloss.Width(score)+2*minGap > inner {
-		left, minGap = "", 0
+	left := playerStyle.Render(onePlayer+" ") + digitStyle.Render(arcadeScore(m.shownScore)) +
+		mutedStyle.Render(" / "+arcadeScore(m.game.MaxScore()))
+	rank := rankStyle.Render(m.game.Rank().Name)
+	var right string
+	// A round against the clock shows the time left where the high score is.
+	labels, value, valueStyle := []string{hiScoreLabel, "HI", ""}, arcadeScore(max(m.record, m.shownScore)), digitStyle
+	if m.timer > 0 {
+		labels, value = []string{timeLabel, ""}, m.clock()
+		if m.timeLeft <= lastSeconds {
+			valueStyle = reasonStyle
+		}
 	}
-	// Centre the rank in the bar, unless the title or the score is in the way.
-	free := inner - lipgloss.Width(left) - lipgloss.Width(rank) - lipgloss.Width(score)
-	leftGap := min(max((inner-lipgloss.Width(rank))/2-lipgloss.Width(left), minGap), free-1)
-	line := left + strings.Repeat(" ", max(leftGap, 0)) + rank + strings.Repeat(" ", max(free-leftGap, 1)) + score
+	for _, label := range labels {
+		right = ""
+		if label != "" {
+			right = hiScoreStyle.Render(label+" ") + valueStyle.Render(value)
+		}
+		if lipgloss.Width(left)+lipgloss.Width(rank)+lipgloss.Width(right)+2 <= inner {
+			break
+		}
+	}
+	// Centre the rank in the line, unless the score is in the way. Without
+	// a high score, the rank may go as far right as the line does.
+	free := inner - lipgloss.Width(left) - lipgloss.Width(rank) - lipgloss.Width(right)
+	leftGap := min(max((inner-lipgloss.Width(rank))/2-lipgloss.Width(left), 1), free-min(lipgloss.Width(right), 1))
+	line := left + strings.Repeat(" ", max(leftGap, 0)) + rank + strings.Repeat(" ", max(free-leftGap, 0)) + right
 	return headerStyle.Width(width).MaxWidth(width).Render(line)
 }
+
+// arcadeScore pads a score with zeros, as an arcade machine shows it.
+func arcadeScore(n int) string { return fmt.Sprintf("%06d", n) }
 
 // board is the hive of letters, the input below it, the toast and the rank
 // ladder.
@@ -433,16 +500,12 @@ func (m *Model) board(l boardLayout, width int) string {
 // hiveRows.
 func (m *Model) hive(big bool) string {
 	letters := m.game.Letters()
-	style, centreTile := m.tileStyle(big, false), m.tileStyle(big, true)
 	space := strings.Repeat(" ", tileGap)
 	rows := make([]string, len(hiveRows))
 	for i, row := range hiveRows {
 		var parts []string
 		for j, k := range row {
-			s := style
-			if k == 0 {
-				s = centreTile
-			}
+			s := m.tileStyle(big, k == 0, k)
 			if j > 0 {
 				parts = append(parts, space)
 			}
@@ -464,8 +527,20 @@ func (m *Model) inputBox() string {
 	if m.input == "" {
 		s += mutedStyle.Render("type a word")
 	}
-	return inputStyle.Render(s)
+	if m.shake == 0 {
+		return inputStyle.Render(s)
+	}
+	// The board centres the box, so padding on one side moves it half as
+	// far to the other.
+	box := lipgloss.NewStyle().PaddingLeft(shakeShift)
+	if m.shake%2 == 0 {
+		box = lipgloss.NewStyle().PaddingRight(shakeShift)
+	}
+	return box.Render(inputStyle.BorderForeground(bad).Render(s))
 }
+
+// shakeShift is the padding that moves the shaking input box by one cell.
+const shakeShift = 2
 
 // ladder draws the rank ladder: a bar width cells wide, filled to the share
 // of the maximum score, with a marker at each rank's threshold, and a label
@@ -478,10 +553,13 @@ func (m *Model) ladder(width int) string {
 		share = float64(m.game.Score()) / float64(m.game.MaxScore())
 	}
 	filled := int(share * float64(width))
+	// The filled part runs through the neon colours from one end of the
+	// ladder to the other, so climbing it earns new ones.
+	filledStyle := func(i int) lipgloss.Style { return neonStyle(i * len(neon) / width) }
 	cells := make([]string, width)
 	for i := range cells {
 		if i < filled {
-			cells[i] = filledStyle.Render("━")
+			cells[i] = filledStyle(i).Render("━")
 		} else {
 			cells[i] = emptyStyle.Render("─")
 		}
@@ -489,9 +567,13 @@ func (m *Model) ladder(width int) string {
 	reached := game.RankIndex(m.game.Score(), m.game.MaxScore())
 	positions := markerPositions(width)
 	for i, pos := range positions {
-		if i <= reached && m.game.MaxScore() > 0 {
-			cells[pos] = filledStyle.Render("◆")
-		} else {
+		switch {
+		case i == reached && m.rankGlow/glowBlink%2 == 1:
+			// A rank just reached blinks for a moment.
+			cells[pos] = digitStyle.Render("◆")
+		case i <= reached && m.game.MaxScore() > 0:
+			cells[pos] = filledStyle(pos).Render("◆")
+		default:
 			cells[pos] = emptyStyle.Render("◇")
 		}
 	}

@@ -51,6 +51,62 @@ type (
 	flashDoneMsg  struct{ gen int }
 )
 
+// The effects that move after a word scores: the header's score counts up
+// to the new one, and a pangram's tiles run through the neon colours. Both
+// are drawn from a frame count that fxTickMsg advances every fxFrameFor.
+// The timer runs only while one of them has something left to show, so the
+// board is still while the player thinks.
+const (
+	fxFrameFor = 40 * time.Millisecond
+	// rollShare is the share of the points still to count that the score
+	// takes each frame, so it starts fast and slows as it arrives.
+	rollShare = 4
+	// shakeFrames is how long the input box shakes after a word is turned
+	// down, a cell to each side in turn.
+	shakeFrames = 6
+	// rankGlowFrames is how long the marker of a rank just reached blinks,
+	// changing every glowBlink frames.
+	rankGlowFrames = 18
+	glowBlink      = 3
+)
+
+type fxTickMsg struct{}
+
+func fxTick() tea.Cmd {
+	return tea.Tick(fxFrameFor, func(time.Time) tea.Msg { return fxTickMsg{} })
+}
+
+// startFx starts the effects' timer, unless it is already going.
+func (m *Model) startFx() tea.Cmd {
+	if m.fxRunning {
+		return nil
+	}
+	m.fxRunning = true
+	return fxTick()
+}
+
+// stepFx shows the next frame of the effects, and stops their timer once
+// the score has arrived and nothing is flashing, shaking or blinking.
+func (m *Model) stepFx() tea.Cmd {
+	m.fxFrame++
+	score := 0
+	if m.game != nil {
+		score = m.game.Score()
+	}
+	if left := score - m.shownScore; left > 0 {
+		m.shownScore += (left + rollShare - 1) / rollShare
+	} else {
+		m.shownScore = score
+	}
+	m.shake = max(m.shake-1, 0)
+	m.rankGlow = max(m.rankGlow-1, 0)
+	if m.shownScore != score || m.flash == pangramFlash || m.shake > 0 || m.rankGlow > 0 {
+		return fxTick()
+	}
+	m.fxRunning = false
+	return nil
+}
+
 // showToast replaces the toast and starts the timer that fades it.
 func (m *Model) showToast(t toast) tea.Cmd {
 	m.toastGen++
@@ -94,6 +150,8 @@ func (m *Model) updateFeedback(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.gen == m.flashGen {
 			m.flash = noFlash
 		}
+	case fxTickMsg:
+		cmd = m.stepFx()
 	default:
 		return nil, false
 	}
@@ -155,8 +213,9 @@ func (m *Model) toastView(width int) string {
 // tileStyle is the style for a letter tile, or the centre letter's, lit up
 // while the tiles flash. Big tiles have a border; small ones are a coloured
 // block. The centre tile keeps its fill when the tiles flash, so it can't be
-// lost among them; a big one lights up its border.
-func (m *Model) tileStyle(big, centre bool) lipgloss.Style {
+// lost among them; a big one lights up its border. After a pangram, the
+// tile at index i of the letters takes its turn of the neon colours.
+func (m *Model) tileStyle(big, centre bool, i int) lipgloss.Style {
 	var style lipgloss.Style
 	switch {
 	case big && centre:
@@ -175,7 +234,7 @@ func (m *Model) tileStyle(big, centre bool) lipgloss.Style {
 	case wordFlash:
 		c = good
 	case pangramFlash:
-		c = warn
+		c = neon[floorMod(i+m.fxFrame, len(neon))]
 	}
 	switch {
 	case centre && big:
@@ -186,4 +245,34 @@ func (m *Model) tileStyle(big, centre bool) lipgloss.Style {
 		return style.BorderForeground(c).Foreground(c)
 	}
 	return style.UnsetBackground().Reverse(true).Foreground(c)
+}
+
+// clockTickMsg is a second gone by in a game with a time limit.
+type clockTickMsg struct{}
+
+func clockTick() tea.Cmd {
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return clockTickMsg{} })
+}
+
+// stepClock takes a second off the round and ends it when none is left. The
+// clock keeps ticking for the rounds to come, but it stands still on the
+// summary page, where no round is in play. It runs on the help and hints
+// pages, so they can't be used to stop it. For a second after it runs out,
+// the summary ignores keys: see Model.grace.
+func (m *Model) stepClock() tea.Cmd {
+	if m.page == summaryPage || m.page == quitPage {
+		m.grace = max(m.grace-1, 0)
+	} else if m.timeLeft > 0 {
+		m.timeLeft--
+		if m.timeLeft == 0 {
+			m.timeUp, m.grace = true, 1
+			m.openSummary()
+		}
+	}
+	return clockTick()
+}
+
+// clock is the time left, as minutes and seconds.
+func (m *Model) clock() string {
+	return fmt.Sprintf("%d:%02d", m.timeLeft/secondsPerMinute, m.timeLeft%secondsPerMinute)
 }
