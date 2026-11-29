@@ -4,7 +4,12 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
+
+const gameOverTitle = "GAME OVER"
 
 // summaryView sums up the round that the player chose to end: the score and
 // the rank reached, the words found, and the answers missed, grouped like
@@ -13,9 +18,34 @@ func (m *Model) summaryView() string {
 	f := m.frame()
 	width := min(innerWidth(f.width), summaryWidth)
 	missed := m.game.Missed()
-	head := append([]string{titleStyle.Render("Round over"), "", m.scoreLine()}, m.countLines(width)...)
+	head := []string{gameOver(), "", m.scoreLine()}
+	if m.dailyRound {
+		head = append(head, m.dailyLine())
+	}
+	if m.timeUp {
+		head = append(head, reasonStyle.Render(timeUpNote))
+	}
+	if m.newRecord {
+		head = append(head, hiScoreStyle.Render(hiScoreNote))
+	}
+	switch {
+	case m.entering:
+		head = append(head, m.initialsLine())
+	case m.tablePlace != notPlaced:
+		head = append(head, m.placeLine())
+	}
+	head = append(append(head, m.countLines(width)...), m.careerLines(width)...)
 	lines := m.groupedLines(append(head, m.missedHead(missed)...), missed, width, f.paneHeight()-paneBorder)
 	return block(strings.Join(lines, "\n"))
+}
+
+// gameOver is the summary's title, a letter in each neon colour.
+func gameOver() string {
+	var b strings.Builder
+	for i, r := range gameOverTitle {
+		b.WriteString(neonStyle(i).Render(string(r)))
+	}
+	return b.String()
 }
 
 // QuitSummary sums up the round in play, for main to print once the
@@ -24,11 +54,15 @@ func (m *Model) summaryView() string {
 // aren't listed, because there can be hundreds and they would push the rest
 // off the screen. It is empty if no round has started.
 func (m *Model) QuitSummary() string {
-	if m.game == nil {
+	if m.game == nil || m.leaving {
 		return ""
 	}
 	width := min(m.width, summaryWidth)
-	head := append([]string{titleStyle.Render(title), m.scoreLine()}, m.countLines(width)...)
+	head := []string{titleStyle.Render(title), m.scoreLine()}
+	if m.dailyRound {
+		head = append(head, m.dailyLine())
+	}
+	head = append(append(head, m.countLines(width)...), m.careerLines(width)...)
 	lines := m.groupedLines(head, m.game.Found(), width, math.MaxInt)
 	return strings.Join(append(lines, m.missedHead(m.game.Missed())...), "\n")
 }
@@ -49,4 +83,20 @@ func (m *Model) missedHead(missed []string) []string {
 	default:
 		return []string{"", boldStyle.Render(fmt.Sprintf("Missed %d", len(missed)))}
 	}
+}
+
+// careerLines sum up every round ever played, on one line of at most width
+// cells; the longest word is left out where it doesn't fit. There are none
+// before the first word scores.
+func (m *Model) careerLines(width int) []string {
+	s := m.scores.Stats
+	if s.Words == 0 {
+		return nil
+	}
+	short := fmt.Sprintf("%s rounds %d · words %d · %s%d", careerTitle, s.Rounds, s.Words, pangramMark, s.Pangrams)
+	line := short + " · longest " + s.Longest
+	if lipgloss.Width(line) > width {
+		line = ansi.Truncate(short, width, "…")
+	}
+	return []string{mutedStyle.Render(line)}
 }

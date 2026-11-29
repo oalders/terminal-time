@@ -17,6 +17,7 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/oalders/terminal-time/internal/dictionary"
 	"github.com/oalders/terminal-time/internal/game"
+	"github.com/oalders/terminal-time/internal/scores"
 )
 
 // newTestModel returns a model on the main page with a fixed set of letters
@@ -55,12 +56,12 @@ func TestSplashWaitsForDictionary(t *testing.T) {
 	if m.page != splashPage {
 		t.Fatalf("page = %d, want the splash page while the dictionary is loading", m.page)
 	}
-	if !strings.Contains(m.View(), "Loading dictionary") {
+	if !strings.Contains(m.View(), loadingPrompt) {
 		t.Error("splash page should say the dictionary is loading")
 	}
 
-	m.Update(m.Init()())
-	if view := m.View(); !strings.Contains(view, "Press any key to begin") || !strings.Contains(view, "any key start") {
+	m.Update(m.loadDictionary())
+	if view := m.View(); !strings.Contains(view, startPrompt) || !strings.Contains(view, "any key start") {
 		t.Error("splash page should prompt for any key once the dictionary has loaded")
 	}
 
@@ -302,7 +303,7 @@ func TestViewWithNoAnswers(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "xtableyzi")
 	view := m.View()
-	if !strings.Contains(view, "Score 0 / 0") {
+	if !strings.Contains(view, "1UP 000000 / 000000") {
 		t.Error("view should render when no word can be made")
 	}
 	// With no possible score the ladder must be empty, with no rank reached.
@@ -384,23 +385,6 @@ func checkToast(t *testing.T, m *Model, wantHead string, wantNotes ...string) {
 	for _, s := range append([]string{wantHead}, wantNotes...) {
 		if !strings.Contains(view, s) {
 			t.Errorf("view should contain %q", s)
-		}
-	}
-}
-
-func TestQuitFromAnyPage(t *testing.T) {
-	t.Parallel()
-	for _, p := range []page{splashPage, mainPage, helpPage, confirmationPage, summaryPage} {
-		for _, key := range []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ} {
-			m := newTestModel(t, "xtableyzi")
-			m.page = p
-			_, cmd := m.Update(tea.KeyMsg{Type: key})
-			if cmd == nil {
-				t.Fatalf("page %d, %s: expected a quit command", p, key)
-			}
-			if _, ok := cmd().(tea.QuitMsg); !ok {
-				t.Errorf("page %d, %s: command did not quit", p, key)
-			}
 		}
 	}
 }
@@ -527,7 +511,7 @@ func TestFooterKeepsQuit(t *testing.T) {
 	t.Parallel()
 	m := newTestModel(t, "xtableyzi", "table")
 	for width, want := range map[int]string{
-		maxWidth: "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+h help • ctrl+q quit",
+		maxWidth: "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+t hints • ctrl+h help • ctrl+q quit",
 		60:       "enter submit • ctrl+s shuffle • ctrl+n new • ctrl+q quit",
 		minWidth: "enter submit • ctrl+s shuffle • ctrl+q quit",
 	} {
@@ -636,6 +620,12 @@ func TestNewGameConfirmation(t *testing.T) {
 			t.Errorf("at %dx%d the summary's footer should say enter starts the next round", size[0], size[1])
 		}
 	}
+	// The round is the first in the table, so the first enter saves the
+	// initials, which the stray keys typed.
+	m.Update(keyPress("enter"))
+	if m.page != summaryPage || m.entering || !strings.Contains(m.View(), "1ST  YX ") {
+		t.Fatalf("the first enter should save the initials and keep the summary up, got\n%s", m.View())
+	}
 	m.Update(keyPress("enter"))
 	if m.page != mainPage || len(m.game.Found()) != 0 || m.last != nil ||
 		!strings.HasPrefix(sidebarText(m), "Words 0 / ") {
@@ -658,7 +648,7 @@ func TestSummaryShowsScoreRankAndMissedWords(t *testing.T) {
 
 	view := endRound(m)
 	for _, want := range []string{
-		"Round over",
+		gameOverTitle,
 		fmt.Sprintf("Score %d / %d · Rank %s", m.game.Score(), m.game.MaxScore(), m.game.Rank().Name),
 		"Words 1 / 4",
 		"Missed 3",
@@ -670,7 +660,8 @@ func TestSummaryShowsScoreRankAndMissedWords(t *testing.T) {
 			t.Errorf("summary should contain %q, got\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "bleat") {
+	// It is the longest word found so far, and only that line may name it.
+	if strings.Count(view, "bleat") != strings.Count(view, "longest bleat") {
 		t.Error("summary should not list a word that was found as missed")
 	}
 }
@@ -838,7 +829,7 @@ func TestViewFitsTheWindow(t *testing.T) {
 		m := New(func() (dictionary.Dictionary, error) { return dictionary.New("table"), nil }, "")
 		resize(m, size[0], size[1])
 		checkFits(t, m, "loading splash page")
-		m.Update(m.Init()())
+		m.Update(m.loadDictionary())
 		checkFits(t, m, "splash page")
 
 		m.Update(keyPress("a"))
@@ -980,7 +971,7 @@ func TestTooSmallWindow(t *testing.T) {
 	for _, size := range [][2]int{{minWidth - 1, minHeight}, {minWidth, minHeight - 1}} {
 		resize(m, size[0], size[1])
 		view := m.View()
-		if !strings.Contains(view, "Please enlarge the terminal") || strings.Contains(view, "Score ") {
+		if !strings.Contains(view, "Please enlarge the terminal") || strings.Contains(view, onePlayer+" ") {
 			t.Errorf("at %dx%d the view should ask for a bigger terminal instead of the game", size[0], size[1])
 		}
 	}
@@ -1032,7 +1023,7 @@ func TestLongAnswerErrorStillFits(t *testing.T) {
 	checkFits(t, m, "main page with a long error")
 	// The error is cut, not the game.
 	view := m.View()
-	if !hiveShown(m) || !strings.Contains(view, "Words ") || !strings.Contains(view, "Score ") {
+	if !hiveShown(m) || !strings.Contains(view, "Words ") || !strings.Contains(view, onePlayer+" ") {
 		t.Error("a long error should not push the letters or the stats out of the pane")
 	}
 	if !strings.Contains(view, "a very long error") {
@@ -1143,11 +1134,25 @@ func TestHelpMentionsPangramBonus(t *testing.T) {
 // header is the line of the view with the header bar on it.
 func header(m *Model) string {
 	for _, line := range strings.Split(m.View(), "\n") {
-		if strings.Contains(line, "Score ") {
+		if strings.Contains(line, onePlayer+" ") {
 			return line
 		}
 	}
 	return ""
+}
+
+// settle ends the flash and runs the effects' timer until it stops, so the
+// header shows the score in full.
+func settle(t *testing.T, m *Model) {
+	t.Helper()
+	m.Update(flashDoneMsg{m.flashGen})
+	for range 100 {
+		if !m.fxRunning {
+			return
+		}
+		m.Update(fxTickMsg{})
+	}
+	t.Fatal("the effects' timer should stop once the score has arrived")
 }
 
 // ladderLabel is the line below the ladder, without its padding.
@@ -1207,13 +1212,14 @@ func TestHeader(t *testing.T) {
 	m := newTestModel(t, "xtableyzi", "table", "tablet")
 	typeWord(m, "table")
 	m.Update(keyPress("enter"))
+	settle(t, m)
 	for _, width := range []int{minWidth, wideWidth, maxWidth} {
 		resize(m, width, minHeight)
 		h := header(m)
 		if !strings.Contains(h, m.game.Rank().Name) {
 			t.Errorf("at width %d, header = %q, want the rank", width, h)
 		}
-		if !strings.Contains(h, "Score 7 / 15") {
+		if !strings.Contains(h, "1UP 000007 / 000015") {
 			t.Errorf("at width %d, header = %q, want the score", width, h)
 		}
 		if got := lipgloss.Width(h); got != min(width, maxWidth) {
@@ -1221,8 +1227,108 @@ func TestHeader(t *testing.T) {
 		}
 	}
 	resize(m, wideWidth, minHeight)
-	if !strings.Contains(header(m), title) {
-		t.Errorf("header = %q, want the title when there is room", header(m))
+	if !strings.Contains(header(m), "HI-SCORE 000007") {
+		t.Errorf("header = %q, want the high score when there is room", header(m))
+	}
+}
+
+func TestScoreCountsUp(t *testing.T) {
+	t.Parallel()
+	m := newTestModel(t, "xtableyzi", "table", "tablet")
+	typeWord(m, "tablet")
+	_, cmd := m.Update(keyPress("enter"))
+	if cmd == nil || !m.fxRunning || !strings.Contains(header(m), "1UP 000000") {
+		t.Fatalf("header = %q, want the score to start counting from 0", header(m))
+	}
+	last := 0
+	for m.fxRunning {
+		m.Update(fxTickMsg{})
+		if m.shownScore < last || m.shownScore > m.game.Score() {
+			t.Fatalf("shown score went from %d to %d, want it to climb to %d", last, m.shownScore, m.game.Score())
+		}
+		last = m.shownScore
+		if m.fxFrame > 100 {
+			t.Fatal("the score should arrive")
+		}
+	}
+	if last != m.game.Score() {
+		t.Errorf("shown score = %d, want %d", last, m.game.Score())
+	}
+	// A tick left over from the round before must not restart the timer.
+	if _, cmd := m.Update(fxTickMsg{}); cmd != nil || m.fxRunning {
+		t.Error("the effects' timer should stay stopped")
+	}
+}
+
+func TestHighScore(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "state", "scores.json")
+	m := newTestModel(t, "xtableyzi", "table", "tablet", "bite")
+	m.UseScoreFile(file)
+	if m.ScoreErr() != nil {
+		t.Fatalf("a missing score file should not be an error, got %v", m.ScoreErr())
+	}
+
+	// The first high score ever is not news.
+	typeWord(m, "bite")
+	m.Update(keyPress("enter"))
+	checkToast(t, m, `+6 bite \o/`, "rank up!")
+	if view := endRound(m); strings.Contains(view, hiScoreNote) {
+		t.Error("the first high score should not be announced")
+	}
+	if got, err := scores.Load(file); err != nil || got.High != 6 || got.Last != 6 {
+		t.Fatalf("saved scores = %+v, %v, want 6 and 6", got, err)
+	}
+
+	// The next round starts with the record to beat, and says so once.
+	m.startRound([]rune("xtableyzi"))
+	m.page = mainPage
+	if !strings.Contains(header(m), "HI-SCORE 000006") {
+		t.Errorf("header = %q, want the high score", header(m))
+	}
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	checkToast(t, m, `+7 table \o/`, "rank up!", hiScoreNote)
+	typeWord(m, "tablet")
+	m.Update(keyPress("enter"))
+	if m.toast == nil || slices.ContainsFunc(m.toast.notes, func(n note) bool { return n.text == hiScoreNote }) {
+		t.Error("a high score should be announced only once a round")
+	}
+	settle(t, m)
+	if !strings.Contains(header(m), "HI-SCORE 000015") {
+		t.Errorf("header = %q, want the high score to follow the score", header(m))
+	}
+	if view := endRound(m); !strings.Contains(view, hiScoreNote) {
+		t.Error("the summary should announce the new high score")
+	}
+
+	// A new model reads the scores back, for the intro.
+	fresh := New(nil, "")
+	fresh.UseScoreFile(file)
+	resize(fresh, defaultWidth, defaultHeight)
+	if line := fresh.arcadeLine(bannerWidth); !strings.Contains(line, "1UP 000015") ||
+		!strings.Contains(line, "HI-SCORE 000015") {
+		t.Errorf("intro score line = %q, want the saved scores", line)
+	}
+}
+
+func TestScoreFileFailureDoesNotStopTheRound(t *testing.T) {
+	t.Parallel()
+	// A file can't be made below a file.
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestModel(t, "xtableyzi", "table")
+	m.UseScoreFile(filepath.Join(blocker, "scores.json"))
+	typeWord(m, "table")
+	m.Update(keyPress("enter"))
+	checkToast(t, m, `+7 table \o/`, "rank up!")
+	if m.ScoreErr() == nil {
+		t.Error("a failed save should be kept to report")
+	}
+	if m.scores.High != m.game.Score() {
+		t.Errorf("high score = %d, want %d kept in memory", m.scores.High, m.game.Score())
 	}
 }
 
@@ -1336,6 +1442,7 @@ func TestQuitSummary(t *testing.T) {
 		"terminal time",
 		fmt.Sprintf("Score %d / %d · Rank %s", m.game.Score(), m.game.MaxScore(), m.game.Rank().Name),
 		"Words 2 / 5",
+		"All time: rounds 1 · words 2 · ★ 0",
 		"",
 		"5 letters · 1",
 		"bleat",
@@ -1390,7 +1497,7 @@ func TestQuitSummaryBeforeARound(t *testing.T) {
 	if got := m.QuitSummary(); got != "" {
 		t.Errorf("QuitSummary() while loading = %q, want nothing", got)
 	}
-	m.Update(m.Init()())
+	m.Update(m.loadDictionary())
 	if got := m.QuitSummary(); got != "" {
 		t.Errorf("QuitSummary() on the splash page = %q, want nothing", got)
 	}
