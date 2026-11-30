@@ -16,13 +16,21 @@ import (
 // usageExit is the exit status for a bad flag, as the flag package uses.
 const usageExit = 2
 
+// version is set by GoReleaser at build time.
+var version = "dev"
+
 func main() {
 	answerFile := flag.String("answers", "", "write each round's possible words to `file`, overwriting it (spoilers)")
 	scoreFile := flag.String("scores", "", "keep the high score in `file` (default scores.json in the state directory)")
 	daily := flag.Bool("daily", false, "start with the daily puzzle, whose letters depend only on the date")
 	timer := flag.Duration("timer", 0, "end each round after this `time`, such as 3m (default no limit)")
 	theme := flag.String("theme", ui.ThemeAuto, "colour `theme`: auto, dark or light")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 	if err := ui.ApplyTheme(*theme); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(usageExit)

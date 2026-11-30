@@ -23,6 +23,7 @@ go run . -scores FILE   # keep the high score in FILE (default: scores.json unde
 go run . -daily         # start with the daily puzzle: letters that depend only on the date
 go run . -timer 3m      # end each round after a time limit
 go run . -theme dark    # force the light or dark palette (default auto)
+go run . -version       # print the version ("dev" unless built by GoReleaser)
 go build ./...
 precious lint --all     # golangci-lint (.golangci.yml) + gofumpt + go.mod tidiness check
 precious tidy --all     # apply gofumpt and golangci-lint --fix
@@ -37,7 +38,9 @@ Each package has its own `_test.go` files. In `internal/ui`, `newTestModel` buil
 
 `dev/bin/check-go-mod.sh` fails if `go mod tidy` would change `go.mod` or `go.sum`. Run `go mod tidy` after you change imports.
 
-CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, with tests under `-race`, plus `govulncheck`. golangci-lint must be built with a Go at least as new as the `go` line in go.mod, so bump them together. Its golangci-lint version is set by the action's `version:` there, separately from your local install. Pin each action to a full commit SHA with its tag in a trailing comment (`uses: owner/repo@<sha> # vX.Y.Z`), including when you bump it.
+CI (`.github/workflows/ci.yml`) runs the lint, go.mod and test checks above, with tests under `-race`, plus `govulncheck`. golangci-lint must be built with a Go at least as new as the `go` line in go.mod, so bump them together. Its golangci-lint version is set by the action's `version:` there, separately from your local install. Pin each action to a full commit SHA with its tag in a trailing comment (`uses: owner/repo@<sha> # vX.Y.Z`), including when you bump it. CI also runs `goreleaser check` on `.goreleaser.yaml`.
+
+Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which tests and then runs GoReleaser to publish linux and darwin binaries (amd64, arm64) to a GitHub release. `main.version` is set from the tag. There is no Windows build, because the dictionary needs aspell or `/usr/share/dict/words`. The GoReleaser version is pinned by the action's `version:` in both workflows; bump them together. `goreleaser release --snapshot --clean` tries a release locally, into the gitignored `dist/`.
 
 ## Architecture
 
